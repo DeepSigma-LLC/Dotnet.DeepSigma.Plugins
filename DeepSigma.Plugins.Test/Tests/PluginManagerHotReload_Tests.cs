@@ -1,3 +1,4 @@
+using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -81,6 +82,32 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LoadAllAsync_SamePluginInTwoFolders_KeepsFirstByPath()
+    {
+        string second = _folder.AddDemoPlugin("B");
+        string first = _folder.AddDemoPlugin("A");
+
+        PluginLoadResult result = await _manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
+
+        DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
+        Assert.Equal([first], result.LoadedPaths);
+        Assert.Equal([second], result.DuplicatePaths);
+    }
+
+    [Fact]
+    public async Task ReloadPluginAsync_WithoutContainer_UnloadsOldVersion()
+    {
+        string path = _folder.AddDemoPlugin();
+        await using var manager = new PluginManagerHotReload(
+            new EmptyServiceProvider(), _services.GetRequiredService<ILogger<PluginManagerHotReload>>());
+
+        await manager.ReloadPluginAsync(path, Ct);
+        await manager.ReloadPluginAsync(path, Ct);
+
+        Assert.DoesNotContain(_logs.Entries, e => e.Level == LogLevel.Warning);
+    }
+
+    [Fact]
     public async Task DisposeAsync_UnloadsPluginsAndRejectsFurtherReloads()
     {
         string path = _folder.AddDemoPlugin();
@@ -93,16 +120,18 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
         await Assert.ThrowsAsync<ObjectDisposedException>(() => _manager.ReloadPluginAsync(path, Ct));
     }
 
-    [Fact(Skip = "Known issue: one bad assembly stops LoadAllAsync.")]
+    [Fact]
     public async Task LoadAllAsync_BadAssemblies_DoNotStopOthers()
     {
         _folder.AddCorruptPlugin();
         _folder.AddAssemblyWithoutPlugins();
-        _folder.AddDemoPlugin();
+        string demo = _folder.AddDemoPlugin("Z");
 
-        await _manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
+        PluginLoadResult result = await _manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
 
         DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
+        Assert.Equal([demo], result.LoadedPaths);
+        Assert.Equal(2, result.Failures.Count);
     }
 
     [Fact(Skip = "Known issue: a loaded plugin DLL stays locked on Windows, so it cannot be rebuilt.")]
@@ -117,7 +146,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
         DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
     }
 
-    [Fact(Skip = "Known issue: the DI container keeps plugin types alive, so old versions never unload.")]
+    [Fact]
     public async Task ReloadPluginAsync_WithServiceProvider_UnloadsOldVersion()
     {
         string path = _folder.AddDemoPlugin();
@@ -126,5 +155,10 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
         await _manager.ReloadPluginAsync(path, Ct);
 
         Assert.DoesNotContain(_logs.Entries, e => e.Level == LogLevel.Warning);
+    }
+
+    private sealed class EmptyServiceProvider : IServiceProvider
+    {
+        public object? GetService(Type serviceType) => null;
     }
 }

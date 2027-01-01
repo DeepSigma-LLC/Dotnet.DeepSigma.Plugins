@@ -1,10 +1,8 @@
 ﻿using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Loading;
 using DeepSigma.Plugins.Model;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 
 namespace DeepSigma.Plugins;
 
@@ -28,20 +26,36 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     /// <summary>
     /// Loads all plugin assemblies found beneath the specified plugins root path.
     /// </summary>
-    /// <remarks>No action is taken if the specified directory does not exist.</remarks>
+    /// <remarks>Assemblies load in path order, and the first copy of a duplicate wins. A failure does not stop the
+    /// others. If the folder does not exist, a warning is logged and nothing is loaded.</remarks>
     /// <param name="pluginsRootPath">The root directory containing plugin assemblies.</param>
     /// <param name="searchPattern">The search pattern used to identify plugin assembly files. Example: "*Plugin.dll"</param>
     /// <param name="ct">A token that cancels the loading operation.</param>
-    public async Task LoadAllAsync(string pluginsRootPath, string searchPattern, CancellationToken ct = default)
+    /// <returns>What was loaded, skipped and failed.</returns>
+    public async Task<PluginLoadResult> LoadAllAsync(string pluginsRootPath, string searchPattern, CancellationToken ct = default)
     {
         if (!Directory.Exists(pluginsRootPath))
-            return;
+            _logger.LogWarning("Plugin folder {Folder} does not exist; no plugins were loaded from it.", pluginsRootPath);
 
-        string[] pluginPaths = Directory.GetFiles(pluginsRootPath, searchPattern, SearchOption.AllDirectories);
-        foreach (string path in pluginPaths)
+        List<string> loaded = [];
+        List<string> duplicates = [];
+        List<PluginLoadFailure> failures = [];
+
+        foreach (string path in PluginAssembly.FindPaths(pluginsRootPath, searchPattern))
         {
-            await ReloadPluginAsync(path, ct);
+            try
+            {
+                bool added = await ReloadPluginAsync(path, ct);
+                (added ? loaded : duplicates).Add(Path.GetFullPath(path));
+            }
+            catch (Exception ex) when (!_disposed && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
+            {
+                _logger.LogError(ex, "Failed to load plugin {Path}", path);
+                failures.Add(new PluginLoadFailure(path, ex));
+            }
         }
+
+        return new PluginLoadResult(loaded, duplicates, failures);
     }
 
     /// <summary>
@@ -51,7 +65,8 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     /// exists.</remarks>
     /// <param name="pluginPath">The path of the plugin assembly to reload.</param>
     /// <param name="ct">A token that cancels waiting for another reload to finish. A reload that has started runs to completion.</param>
-    public async Task ReloadPluginAsync(string pluginPath, CancellationToken ct = default)
+    /// <returns>True if the plugins were loaded; false if the file no longer exists or the same plugins are loaded from another path.</returns>
+    public async Task<bool> ReloadPluginAsync(string pluginPath, CancellationToken ct = default)
     {
         string fullPath = Path.GetFullPath(pluginPath);
 
@@ -61,19 +76,22 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
 
             // 1. Unload the previous version if it already exists
-            WeakReference? oldContextRef = await UnloadInternalAsync(fullPath);
-            if (oldContextRef is not null)
-            {
-                WaitForUnload(oldContextRef, fullPath);
-            }
+            await UnloadInternalAsync(fullPath);
 
             // 2. Load the new assembly and instantiate all IPlugin types
-            if (File.Exists(fullPath))
+            if (!File.Exists(fullPath))
+                return false;
+
+            LoadedPluginGroup? group = await LoadGroupAsync(fullPath);
+            if (group is null)
             {
-                LoadedPluginGroup group = LoadGroup(fullPath);
-                _loadedGroups[fullPath] = group;
-                _logger.LogInformation("Loaded {Count} plugin(s) from {File}", group.Plugins.Count, Path.GetFileName(fullPath));
+                _logger.LogWarning("Skipped {Path}; the same plugins are already loaded from another path.", fullPath);
+                return false;
             }
+
+            _loadedGroups[fullPath] = group;
+            _logger.LogInformation("Loaded {Count} plugin(s) from {File}", group.Plugins.Count, Path.GetFileName(fullPath));
+            return true;
         }
         finally
         {
@@ -82,72 +100,36 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     }
 
     /// <summary>
-    /// Loads a plugin assembly and creates a plugin group.
+    /// Opens a plugin assembly and creates its plugins, unless the same plugins are loaded from another path.
     /// </summary>
-    /// <remarks>Discovers concrete types that implement <see cref="IPlugin"/> and creates instances using the
-    /// configured service provider.</remarks>
     /// <param name="fullPath">The full path of the assembly to load.</param>
-    /// <returns>The loaded plugin group containing the assembly load context and discovered plugins.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private LoadedPluginGroup LoadGroup(string fullPath)
+    /// <returns>The loaded plugin group, or null if it is a duplicate.</returns>
+    private async Task<LoadedPluginGroup?> LoadGroupAsync(string fullPath)
     {
-        var loadContext = new PluginLoadContext(fullPath, isUnloadable: true);
-        Assembly assembly = loadContext.LoadFromAssemblyPath(fullPath);
+        PluginAssembly assembly = PluginAssembly.Open(fullPath, isUnloadable: true);
 
-        var plugins = assembly.GetTypes()
-            .Where(t => typeof(IPlugin).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract)
-            .Select(t => (IPlugin)ActivatorUtilities.CreateInstance(_serviceProvider, t))
-            .ToList();
-
-        return new LoadedPluginGroup(plugins[0].GetType().FullName!, fullPath, plugins, null, loadContext);
-    }
-
-    /// <summary>
-    /// Unloads the plugin group loaded from the specified full path.
-    /// </summary>
-    /// <remarks>Plugins that implement IDisposable or IAsyncDisposable are disposed before the load context is
-    /// unloaded. Errors thrown while disposing plugins are logged and do not prevent the unload.</remarks>
-    /// <param name="fullPath">The full path that identifies the loaded plugin group.</param>
-    /// <returns>A weak reference that tracks the unloaded load context, or null if no plugin group is loaded from the specified
-    /// path.</returns>
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private async Task<WeakReference?> UnloadInternalAsync(string fullPath)
-    {
-        if (!_loadedGroups.TryRemove(fullPath, out var group))
+        if (assembly.PluginTypes.Count > 0
+            && _loadedGroups.Values.Any(g => string.Equals(g.Name, assembly.Name, StringComparison.OrdinalIgnoreCase)))
+        {
+            assembly.Unload();
             return null;
-
-        var weakRef = group.TrackUnload(); // must come before DisposeAsync clears the context
-        try
-        {
-            await group.DisposeAsync();
-        }
-        catch (AggregateException ex)
-        {
-            _logger.LogError(ex, "Errors while disposing plugins from {File}", Path.GetFileName(fullPath));
         }
 
-        return weakRef;
+        return await PluginActivator.CreateGroupAsync(assembly, _serviceProvider);
     }
 
     /// <summary>
-    /// Waits for a weakly referenced plugin context to become unreachable.
+    /// Disposes and unloads the plugin group loaded from the specified full path, if there is one.
     /// </summary>
-    /// <remarks>Performs garbage collection and waits for pending finalizers for up to ten attempts. Logs a
-    /// warning when the reference remains alive.</remarks>
-    /// <param name="weakRef">The weak reference to the plugin context.</param>
-    /// <param name="path">The plugin file path used in unload diagnostics.</param>
-    private void WaitForUnload(WeakReference weakRef, string path)
+    /// <remarks>Logs a warning if the plugins remain in memory.</remarks>
+    private async Task UnloadInternalAsync(string fullPath)
     {
-        for (int i = 0; weakRef.IsAlive && i < 10; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-        }
+        if (!_loadedGroups.TryRemove(fullPath, out LoadedPluginGroup? group))
+            return;
 
-        if (weakRef.IsAlive)
-        {
-            _logger.LogWarning("Plugin context for {File} is still alive; check for lingering static references.", Path.GetFileName(path));
-        }
+        (WeakReference context, _) = await PluginUnloader.DisposeAsync(group, _logger);
+        if (!await PluginUnloader.WaitForUnloadAsync(context))
+            _logger.LogWarning("Plugins from {Path} are still in memory; something still references them.", fullPath);
     }
 
     /// <summary>
@@ -162,13 +144,7 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
             _disposed = true;
 
             foreach (string path in _loadedGroups.Keys.ToList())
-            {
-                WeakReference? weakRef = await UnloadInternalAsync(path);
-                if (weakRef is not null)
-                {
-                    WaitForUnload(weakRef, path);
-                }
-            }
+                await UnloadInternalAsync(path);
         }
         finally
         {

@@ -1,170 +1,166 @@
-﻿using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Loading;
 using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using System.Collections.Concurrent;
-using System.Reflection;
 
 namespace DeepSigma.Plugins;
 
 /// <summary>
-// Manages loading and registering plugins. Used to load 
+/// Loads plugins and keeps track of the active ones. Works with or without dependency injection.
 /// </summary>
-/// <remarks>Plugin instances can be created with dependencies resolved from an optional service
-/// provider.</remarks>
-public sealed class PluginManager(IServiceProvider? serviceProvider = null) : IPluginManager
+/// <param name="serviceProvider">Supplies constructor arguments for plugins, and logging. Without it, plugins need a
+/// parameterless constructor.</param>
+/// <remarks>Plugins stay loaded until the manager is disposed, unless they are loaded with
+/// <see cref="PluginLoadOptions.IsUnloadable"/>, which allows <see cref="UnloadAsync"/>.</remarks>
+public sealed class PluginManager(IServiceProvider? serviceProvider = null) : IPluginManager, IAsyncDisposable
 {
     private readonly IServiceProvider? _serviceProvider = serviceProvider;
     private readonly ILogger<PluginManager>? _logger = serviceProvider?.GetService<ILogger<PluginManager>>();
     private readonly ConcurrentDictionary<string, LoadedPluginGroup> _plugins = new(StringComparer.OrdinalIgnoreCase);
+    private volatile bool _disposed;
 
-    ///Gets the currently active plugins.
+    /// <inheritdoc/>
     /// <remarks>The returned list is a snapshot of the active plugins.</remarks>
     public IReadOnlyList<IPlugin> ActivePlugins => _plugins.Values.SelectMany(x => x.Plugins).ToList();
 
     /// <summary>
-    /// Loads plugins from the specified paths.
+    /// Loads every plugin assembly found beneath a folder.
     /// </summary>
-    /// <remarks>Loading failures are logged and do not stop other plugins from loading. Duplicate plugin
-    /// names are discarded.</remarks>
-    /// <param name="paths">The paths of the plugins to load.</param>
+    /// <remarks>Assemblies load in path order, and the first copy of a duplicate wins. A failure does not stop the
+    /// others. If the folder does not exist, a warning is logged and nothing is loaded.</remarks>
+    /// <param name="pluginsRootPath">The root folder containing plugin assemblies.</param>
+    /// <param name="searchPattern">The search pattern used to identify plugin assembly files. Example: "*Plugin.dll"</param>
+    /// <param name="options">Options for the loaded plugins, or null for the defaults.</param>
     /// <param name="ct">A token that cancels the loading operation.</param>
-    /// <param name="isUnloadable">Indicates whether the loaded plugins can be unloaded.</param>
-    /// <returns>A task that represents the asynchronous loading operation.</returns>
-    public async Task LoadAllAsync(string pluginsRootPath, string searchPattern, bool isUnloadable = false, CancellationToken ct = default)
+    /// <returns>What was loaded, skipped and failed.</returns>
+    public Task<PluginLoadResult> LoadAllAsync(string pluginsRootPath, string searchPattern, PluginLoadOptions? options = null, CancellationToken ct = default)
     {
-        List<string> pluginPaths = Directory.GetFiles(pluginsRootPath, searchPattern, SearchOption.AllDirectories).ToList();
-        await LoadAllAsync(pluginPaths, isUnloadable, ct);
+        if (!Directory.Exists(pluginsRootPath))
+            _logger?.LogWarning("Plugin folder {Folder} does not exist; no plugins were loaded from it.", pluginsRootPath);
+
+        return LoadAllAsync(PluginAssembly.FindPaths(pluginsRootPath, searchPattern), options, ct);
     }
 
     /// <summary>
-    /// Loads plugins from the specified paths.
+    /// Loads the plugin assemblies at the specified paths.
     /// </summary>
-    /// <remarks>Loading failures are logged and do not stop other plugins from loading. Duplicate plugin
-    /// names are discarded.</remarks>
-    /// <param name="paths">The paths of the plugins to load.</param>
+    /// <remarks>Assemblies load in the order given, and the first copy of a duplicate wins. A failure does not stop the
+    /// others.</remarks>
+    /// <param name="paths">The absolute or relative paths of the plugin assemblies.</param>
+    /// <param name="options">Options for the loaded plugins, or null for the defaults.</param>
     /// <param name="ct">A token that cancels the loading operation.</param>
-    /// <param name="isUnloadable">Indicates whether the loaded plugins can be unloaded.</param>
-    /// <returns>A task that represents the asynchronous loading operation.</returns>
-    public async Task LoadAllAsync(IEnumerable<string> paths, bool isUnloadable = false, CancellationToken ct = default)
+    /// <returns>What was loaded, skipped and failed.</returns>
+    public Task<PluginLoadResult> LoadAllAsync(IEnumerable<string> paths, PluginLoadOptions? options = null, CancellationToken ct = default)
     {
-        var options = new ParallelOptions
+        // Opening assemblies and running plugin constructors is blocking work, so keep it off the caller's thread.
+        return Task.Run(async () =>
         {
-            MaxDegreeOfParallelism = Environment.ProcessorCount,
-            CancellationToken = ct
-        };
+            List<string> loaded = [];
+            List<string> duplicates = [];
+            List<PluginLoadFailure> failures = [];
 
-        await Parallel.ForEachAsync(paths, options, async (path, token) =>
-        {
-            try
-            {
-                LoadedPluginGroup? loaded = await LoadAsync(path, isUnloadable, token);
-                if (loaded is not null && !_plugins.TryAdd(loaded.Name, loaded))
-                    await loaded.DisposeAsync();
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                _logger?.LogError(ex, "Failed to load plugin {Path}", path);
-            }
-        });
-    }
-
-
-    /// <summary>
-    /// Loads and creates a plugin instance from an assembly.
-    /// </summary>
-    /// <param name="path">The absolute or relative path to the plugin assembly.</param>
-    /// <param name="ct">A token that can cancel the load operation.</param>
-    /// <returns>A task that completes with the loaded plugin and its associated resources.</returns>
-    private async Task<LoadedPluginGroup> LoadAsync(string path, bool isUnloadable, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-
-        var fullPath = Path.GetFullPath(path); // LoadFromAssemblyPath requires an absolute path
-        var context = new PluginLoadContext(fullPath, isUnloadable);
-        var plugins = new List<IPlugin>();
-        IServiceScope? scope = null;
-
-        try
-        {
-            var assembly = context.LoadFromAssemblyPath(fullPath);
-
-            var types = assembly.GetTypes()
-                .Where(t => typeof(IPlugin).IsAssignableFrom(t)
-                            && t is { IsAbstract: false, IsInterface: false })
-                .ToList();
-
-            if (types.Count == 0)
-                throw new InvalidOperationException($"No IPlugin implementations found in '{fullPath}'.");
-
-            // All plugins in this DLL share one scope, which lives until the group is unloaded.
-            scope = _serviceProvider?.CreateAsyncScope();
-
-            foreach (var type in types)
+            foreach (string path in paths)
             {
                 ct.ThrowIfCancellationRequested();
-                IPlugin? plugin = CreatePluginInstance(type, scope?.ServiceProvider);
-                if (plugin is null) continue;
-                    plugins.Add(plugin);
+                try
+                {
+                    bool added = await LoadCoreAsync(path, options, ct);
+                    (added ? loaded : duplicates).Add(Path.GetFullPath(path));
+                }
+                catch (Exception ex) when (!_disposed && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
+                {
+                    _logger?.LogError(ex, "Failed to load plugin {Path}", path);
+                    failures.Add(new PluginLoadFailure(path, ex));
+                }
             }
 
-            return new LoadedPluginGroup(types[0].FullName!, fullPath, plugins, scope, context);
-        }
-        catch
-        {
-            try
-            {
-                foreach (var plugin in plugins)
-                    await LoadedPluginGroup.DisposeObjectAsync(plugin);
-
-                await LoadedPluginGroup.DisposeObjectAsync(scope);
-            }
-            finally
-            {
-                if (context.IsCollectible)
-                    context.Unload();
-            }
-
-            throw;
-        }
+            return new PluginLoadResult(loaded, duplicates, failures);
+        }, ct);
     }
 
     /// <summary>
-    /// Registers a single plugin from the specified absolute path.
+    /// Loads a single plugin assembly.
     /// </summary>
-    /// <param name="pluginPath">The path to the plugin assembly.</param>
-    /// <param name="isUnloadable">Indicates whether the plugin can be unloaded.</param>
-    public void Load(string pluginPath, bool isUnloadable = false)
-    {
-        PluginLoadContext loadContext = new(pluginPath, isUnloadable); // Using a custom load context to resolve dependencies
-        Assembly pluginAssembly = loadContext.LoadFromAssemblyPath(pluginPath);
+    /// <remarks>Unlike LoadAllAsync, this throws if the assembly cannot be loaded or contains no plugins.</remarks>
+    /// <param name="pluginPath">The absolute or relative path of the plugin assembly.</param>
+    /// <param name="options">Options for the loaded plugins, or null for the defaults.</param>
+    /// <returns>True if the plugins were loaded; false if the same plugins were already loaded.</returns>
+    public bool Load(string pluginPath, PluginLoadOptions? options = null) =>
+        Task.Run(() => LoadCoreAsync(pluginPath, options, CancellationToken.None)).GetAwaiter().GetResult();
 
-        foreach (Type type in pluginAssembly.GetTypes())
+    /// <summary>
+    /// Disposes the plugins loaded from an assembly and unloads it, if it was loaded as unloadable.
+    /// </summary>
+    /// <remarks>.NET can only release the plugins once nothing references them, so the application must let go of any it
+    /// is holding. This waits briefly and reports whether they really left memory.</remarks>
+    /// <param name="pluginPath">The absolute or relative path the plugin assembly was loaded from.</param>
+    /// <returns>What happened to the assembly.</returns>
+    public async Task<PluginUnloadResult> UnloadAsync(string pluginPath)
+    {
+        string fullPath = Path.GetFullPath(pluginPath);
+        LoadedPluginGroup? group = _plugins.Values.FirstOrDefault(
+            g => string.Equals(g.AssemblyPath, fullPath, StringComparison.OrdinalIgnoreCase));
+
+        if (group is null)
+            return new PluginUnloadResult(PluginUnloadStatus.NotFound, []);
+
+        if (!group.IsUnloadable)
+            return new PluginUnloadResult(PluginUnloadStatus.NotUnloadable, []);
+
+        if (!_plugins.TryRemove(KeyValuePair.Create(group.Name, group)))
+            return new PluginUnloadResult(PluginUnloadStatus.NotFound, []); // another call is already unloading it
+
+        (WeakReference context, IReadOnlyList<string> errors) = await PluginUnloader.DisposeAsync(group, _logger);
+        if (await PluginUnloader.WaitForUnloadAsync(context))
+            return new PluginUnloadResult(PluginUnloadStatus.Unloaded, errors);
+
+        _logger?.LogWarning("Plugins from {Path} are still in memory; something still references them.", fullPath);
+        return new PluginUnloadResult(PluginUnloadStatus.StillReferenced, errors);
+    }
+
+    /// <summary>
+    /// Disposes every plugin, and unloads those loaded as unloadable. Errors are logged and do not stop the others.
+    /// </summary>
+    public async ValueTask DisposeAsync()
+    {
+        _disposed = true; // set first, so a load in progress cleans up after itself
+
+        foreach (string name in _plugins.Keys)
         {
-            if (typeof(IPlugin).IsAssignableFrom(type) && !type.IsInterface && !type.IsAbstract)
-            {
-                var plugin = CreatePluginInstance(type, _serviceProvider);
-                _plugins.TryAdd(type.FullName!, new LoadedPluginGroup(type.FullName!, pluginAssembly.GetName().Name!, [plugin!], null, loadContext));
-            }
+            if (_plugins.TryRemove(name, out LoadedPluginGroup? group))
+                await PluginUnloader.DisposeAsync(group, _logger);
         }
     }
 
-    private static IPlugin? CreatePluginInstance(Type type, IServiceProvider? services = null)
+    private async Task<bool> LoadCoreAsync(string path, PluginLoadOptions? options, CancellationToken ct)
     {
-        if (services == null)
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        PluginAssembly assembly = PluginAssembly.Open(path, options?.IsUnloadable ?? false);
+
+        // Checked before creating instances, so a duplicate's constructors never run.
+        if (assembly.PluginTypes.Count > 0 && _plugins.ContainsKey(assembly.Name))
         {
-            if (Activator.CreateInstance(type) is IPlugin plugin)
-            {
-                return plugin;
-            }
+            assembly.Unload();
+            return false;
         }
-        else
+
+        LoadedPluginGroup group = await PluginActivator.CreateGroupAsync(assembly, _serviceProvider, ct);
+        if (_plugins.TryAdd(group.Name, group))
         {
-            if (ActivatorUtilities.CreateInstance(services, type) is IPlugin plugin)
-            {
-                return plugin;
-            }
+            if (!_disposed)
+                return true;
+
+            // The manager was disposed during this load, and may have missed the new group.
+            if (_plugins.TryRemove(KeyValuePair.Create(group.Name, group)))
+                await PluginUnloader.DisposeAsync(group, _logger);
+
+            throw new ObjectDisposedException(nameof(PluginManager));
         }
-        return default;
+
+        await group.DisposeAsync(); // another call loaded the same plugins first
+        return false;
     }
 }

@@ -1,72 +1,99 @@
-﻿using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Loading;
 using Microsoft.Extensions.DependencyInjection;
-using System.Reflection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DeepSigma.Plugins;
 
+/// <summary>
+/// Registers plugins with a dependency injection container.
+/// </summary>
+/// <remarks>The container holds plugins added with AddPlugins or AddPlugin for its whole life, so they cannot be
+/// unloaded. Use <see cref="AddPluginManager"/> for plugins that can.</remarks>
 public static class PluginServiceCollectionExtensions
 {
     /// <summary>
-    ///Discovers and registers plugin implementations from assemblies in a directory.
+    /// Discovers and registers plugin implementations from assemblies in a directory.
     /// </summary>
-    /// <remarks>If the plugins root directory does not exist, the service collection is returned
-    /// unchanged.</remarks>
+    /// <remarks>Assemblies are registered in path order, and the first copy of a duplicate wins. If the plugins root
+    /// directory does not exist, the service collection is returned unchanged. An assembly that cannot be loaded
+    /// throws.</remarks>
     /// <param name="services">The service collection to which plugins are added.</param>
     /// <param name="pluginsRootPath">The root directory containing plugin assemblies.</param>
     /// <param name="searchPattern">The search pattern used to identify plugin assembly files. Example: "*Plugin.dll"</param>
     /// <returns>The service collection.</returns>
     public static IServiceCollection AddPlugins(this IServiceCollection services, string pluginsRootPath, string searchPattern)
     {
-        if (!Directory.Exists(pluginsRootPath))
-            return services;
-
-        // Find every plugin .dll inside its subfolder
-        string[] pluginPaths = Directory.GetFiles(pluginsRootPath, searchPattern, SearchOption.AllDirectories);
-
-        foreach (string pluginPath in pluginPaths)
-        {
-            var loadContext = new PluginLoadContext(pluginPath);
-            Assembly assembly = loadContext.LoadFromAssemblyPath(pluginPath);
-
-            // Discover all IPlugin implementations inside this assembly
-            IEnumerable<Type> pluginTypes = assembly.GetTypes()
-                .Where(t => typeof(IPlugin).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract);
-
-            foreach (Type type in pluginTypes)
-            {
-                // Register each plugin type as an IPlugin service with constructor DI support
-                services.AddTransient(typeof(IPlugin), sp =>
-                    ActivatorUtilities.CreateInstance(sp, type));
-            }
-        }
+        foreach (string pluginPath in PluginAssembly.FindPaths(pluginsRootPath, searchPattern))
+            Register(services, pluginPath);
 
         return services;
     }
 
+    /// <summary>
+    /// Registers the plugin implementations in an assembly, if the file exists.
+    /// </summary>
+    /// <param name="services">The service collection to which plugins are added.</param>
+    /// <param name="pluginPath">The absolute or relative path of the plugin assembly.</param>
+    /// <returns>The service collection, unchanged if the file does not exist.</returns>
     public static IServiceCollection AddPlugin(this IServiceCollection services, string pluginPath)
     {
-        if (!File.Exists(pluginPath))
-            return services;
-        
-        var loadContext = new PluginLoadContext(pluginPath);
-        Assembly assembly = loadContext.LoadFromAssemblyPath(pluginPath);
-
-        // Discover all IPlugin implementations inside this assembly
-        IEnumerable<Type> pluginTypes = assembly.GetTypes()
-            .Where(t => typeof(IPlugin).IsAssignableFrom(t) && !t.IsInterface && !t.IsAbstract);
-
-        foreach (Type type in pluginTypes)
-        {
-            // Register each plugin type as an IPlugin service with constructor DI support
-            services.AddTransient(typeof(IPlugin), sp => ActivatorUtilities.CreateInstance(sp, type));
-        }
+        if (File.Exists(pluginPath))
+            Register(services, pluginPath);
 
         return services;
     }
 
+    /// <summary>
+    /// Registers the plugin implementations in an assembly that must exist.
+    /// </summary>
+    /// <param name="services">The service collection to which plugins are added.</param>
+    /// <param name="pluginPath">The absolute or relative path of the plugin assembly.</param>
+    /// <returns>The service collection.</returns>
+    /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static IServiceCollection AddPluginRequired(this IServiceCollection services, string pluginPath)
     {
         if (!File.Exists(pluginPath)) throw new FileNotFoundException($"Plugin assembly not found at path: {pluginPath}");
         return services.AddPlugin(pluginPath);
+    }
+
+    /// <summary>
+    /// Registers a <see cref="PluginManager"/> that supplies its plugins with this container's services.
+    /// </summary>
+    /// <remarks>Use this to load plugins while the application runs, or to unload them. Nothing is loaded until the
+    /// application calls the manager. The manager disposes its plugins asynchronously, so the container must be disposed
+    /// with <c>await using</c> or DisposeAsync; the .NET host already does this.</remarks>
+    /// <param name="services">The service collection to which the manager is added.</param>
+    /// <returns>The service collection.</returns>
+    public static IServiceCollection AddPluginManager(this IServiceCollection services)
+    {
+        services.TryAddSingleton(sp => new PluginManager(sp));
+        services.TryAddSingleton<IPluginManager>(sp => sp.GetRequiredService<PluginManager>());
+        return services;
+    }
+
+    private static void Register(IServiceCollection services, string pluginPath)
+    {
+        PluginAssembly assembly = PluginAssembly.Open(pluginPath, isUnloadable: false);
+
+        if (assembly.PluginTypes.Count == 0 || IsRegistered(services, assembly.Name))
+            return;
+
+        foreach (Type type in assembly.PluginTypes)
+            services.AddTransient(typeof(IPlugin), new PluginRegistration(assembly.Name, type).Create);
+    }
+
+    private static bool IsRegistered(IServiceCollection services, string assemblyName) =>
+        services.Any(d => d.ServiceType == typeof(IPlugin)
+            && !d.IsKeyedService
+            && d.ImplementationFactory?.Target is PluginRegistration registration
+            && string.Equals(registration.AssemblyName, assemblyName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Creates a registered plugin, and lets later calls recognize plugins that are already registered.</summary>
+    private sealed class PluginRegistration(string assemblyName, Type pluginType)
+    {
+        internal string AssemblyName { get; } = assemblyName;
+
+        internal object Create(IServiceProvider services) => PluginActivator.Create(pluginType, services);
     }
 }

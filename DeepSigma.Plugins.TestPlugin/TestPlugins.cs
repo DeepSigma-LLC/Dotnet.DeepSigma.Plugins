@@ -1,0 +1,83 @@
+using System.Collections.Concurrent;
+using DeepSigma.Plugins.Abstraction;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace DeepSigma.Plugins.TestPlugin;
+
+// The tests load this assembly from disk and cannot reference its types, so the two sides talk through .NET types
+// registered by the test: a queue of events, a set of switches that make the plugins misbehave, and a scoped stream.
+
+public sealed class TestPluginOptions
+{
+    public int Value { get; set; } = 42;
+}
+
+/// <summary>Uses each kind of service an unloadable plugin is meant to support, and records its disposal.</summary>
+public sealed class ServicesPlugin : Plugin, IAsyncDisposable
+{
+    private readonly ConcurrentQueue<string> _events;
+    private readonly IReadOnlySet<string> _switches;
+    private readonly IServiceProvider _services;
+    private readonly IOptions<TestPluginOptions> _options;
+    private readonly ILogger<ServicesPlugin> _logger;
+
+    public ServicesPlugin(
+        ConcurrentQueue<string> events,
+        IReadOnlySet<string> switches,
+        IServiceProvider services,
+        Stream scopedStream,
+        [FromKeyedServices("greeting")] string greeting,
+        IOptions<TestPluginOptions> options,
+        ILogger<ServicesPlugin> logger)
+    {
+        Id = Guid.NewGuid();
+        Name = "Services Plugin";
+        Description = greeting;
+        Author = "DeepSigma LLC";
+        _events = events;
+        _switches = switches;
+        _services = services;
+        _options = options;
+        _logger = logger;
+        _events.Enqueue($"stream open: {scopedStream.CanRead}");
+    }
+
+    protected override void OnExecute()
+    {
+        _logger.LogInformation("Options value is {Value}", _options.Value.Value);
+
+        using IServiceScope scope = _services.CreateScope();
+        scope.ServiceProvider.GetRequiredService<ILogger<TestPluginOptions>>().LogInformation("Logged from a plugin scope");
+        bool isNewStream = scope.ServiceProvider.GetRequiredService<Stream>() != _services.GetRequiredService<Stream>();
+        _events.Enqueue($"scope has its own stream: {isNewStream}");
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _events.Enqueue("disposed");
+        return _switches.Contains("ThrowInDispose")
+            ? throw new InvalidOperationException("Dispose failed on purpose.")
+            : ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>Created after <see cref="ServicesPlugin"/>, so a failure here must clean that one up.</summary>
+public sealed class FailingPlugin : Plugin
+{
+    public FailingPlugin(IReadOnlySet<string> switches)
+    {
+        if (switches.Contains("ThrowInConstructor"))
+            throw new InvalidOperationException("Constructor failed on purpose.");
+
+        Id = Guid.NewGuid();
+        Name = "Failing Plugin";
+        Description = "Fails when the test asks it to.";
+        Author = "DeepSigma LLC";
+    }
+
+    protected override void OnExecute()
+    {
+    }
+}

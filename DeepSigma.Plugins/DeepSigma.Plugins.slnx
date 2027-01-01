@@ -11,5 +11,6 @@
   </Folder>
   <Folder Name="/test/">
     <Project Path="../DeepSigma.Plugins.Test/DeepSigma.Plugins.Test.csproj" />
+    <Project Path="../DeepSigma.Plugins.TestPlugin/DeepSigma.Plugins.TestPlugin.csproj" />
   </Folder>
 </Solution>

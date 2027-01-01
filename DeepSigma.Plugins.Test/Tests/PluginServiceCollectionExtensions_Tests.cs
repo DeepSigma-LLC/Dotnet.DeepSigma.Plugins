@@ -48,6 +48,49 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
     }
 
     [Fact]
+    public async Task AddPlugins_RelativeFolder_RegistersPlugins()
+    {
+        _folder.AddDemoPlugin();
+
+        await using ServiceProvider services = new ServiceCollection()
+            .AddPlugins(Path.GetRelativePath(Environment.CurrentDirectory, _folder.Root), PluginFolder.SearchPattern)
+            .BuildServiceProvider();
+
+        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+    }
+
+    [Fact]
+    public async Task AddPlugins_SamePluginInTwoFolders_RegistersOneCopy()
+    {
+        _folder.AddDemoPlugin("A");
+        string second = _folder.AddDemoPlugin("B");
+
+        await using ServiceProvider services = new ServiceCollection()
+            .AddPlugins(_folder.Root, PluginFolder.SearchPattern)
+            .AddPlugin(second)
+            .BuildServiceProvider();
+
+        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+    }
+
+    [Fact]
+    public void AddPlugins_CorruptAssembly_Throws()
+    {
+        _folder.AddCorruptPlugin();
+
+        Assert.Throws<BadImageFormatException>(
+            () => new ServiceCollection().AddPlugins(_folder.Root, PluginFolder.SearchPattern));
+    }
+
+    [Fact]
+    public void AddPlugins_AssemblyWithoutPlugins_RegistersNothing()
+    {
+        _folder.AddAssemblyWithoutPlugins();
+
+        Assert.Empty(new ServiceCollection().AddPlugins(_folder.Root, PluginFolder.SearchPattern));
+    }
+
+    [Fact]
     public void AddPlugins_MissingFolder_RegistersNothing()
     {
         IServiceCollection services = new ServiceCollection()

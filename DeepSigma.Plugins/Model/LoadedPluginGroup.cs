@@ -17,7 +17,10 @@ internal sealed class LoadedPluginGroup(
     public string Name { get; } = name;
     public string AssemblyPath { get; } = assemblyPath;
 
-    public IReadOnlyList<IPlugin> Plugins => _plugins ?? throw new ObjectDisposedException(AssemblyPath);
+    /// <summary>The group's plugins. Empty once disposed, so a caller listing active plugins during an unload is safe.</summary>
+    public IReadOnlyList<IPlugin> Plugins => _plugins ?? [];
+
+    public bool IsUnloadable => _loadContext is { IsCollectible: true };
 
     public async ValueTask DisposeAsync()
     {

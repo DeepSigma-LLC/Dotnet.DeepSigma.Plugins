@@ -1,4 +1,5 @@
 using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -62,15 +63,61 @@ public sealed class PluginManager_Tests : IDisposable
     }
 
     [Fact]
-    public async Task LoadAllAsync_SamePluginInTwoFolders_KeepsOneCopy()
+    public async Task LoadAllAsync_SamePluginInTwoFolders_KeepsFirstByPath()
     {
-        _folder.AddDemoPlugin("First");
-        _folder.AddDemoPlugin("Second");
+        string second = _folder.AddDemoPlugin("B");
+        string first = _folder.AddDemoPlugin("A");
         var manager = new PluginManager();
 
-        await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
+        PluginLoadResult result = await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
 
         DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        Assert.Equal([first], result.LoadedPaths);
+        Assert.Equal([second], result.DuplicatePaths);
+        Assert.Empty(result.Failures);
+    }
+
+    [Fact]
+    public async Task LoadAllAsync_MissingFolder_LogsWarningAndLoadsNothing()
+    {
+        await using ServiceProvider services = _logs.CreateServices().BuildServiceProvider();
+        var manager = new PluginManager(services);
+
+        PluginLoadResult result = await manager.LoadAllAsync(Path.Combine(_folder.Root, "Missing"), PluginFolder.SearchPattern, ct: Ct);
+
+        Assert.Empty(manager.ActivePlugins);
+        Assert.Empty(result.Failures);
+        Assert.Single(_logs.Entries, e => e.Level == LogLevel.Warning);
+    }
+
+    [Fact]
+    public async Task LoadAllAsync_WithoutLogger_ReturnsFailures()
+    {
+        string corrupt = _folder.AddCorruptPlugin();
+        string demo = _folder.AddDemoPlugin();
+        var manager = new PluginManager();
+
+        PluginLoadResult result = await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
+
+        Assert.Equal([demo], result.LoadedPaths);
+        PluginLoadFailure failure = Assert.Single(result.Failures);
+        Assert.Equal(corrupt, failure.Path);
+        Assert.IsType<BadImageFormatException>(failure.Exception);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task LoadAllAsync_PluginsAreUnloadableOnlyWhenChosen(bool? isUnloadable, bool expected)
+    {
+        string path = _folder.AddDemoPlugin();
+        var manager = new PluginManager();
+        PluginLoadOptions? options = isUnloadable is null ? null : new PluginLoadOptions { IsUnloadable = isUnloadable.Value };
+
+        await manager.LoadAllAsync([path], options, Ct);
+
+        Assert.All(manager.ActivePlugins, p => Assert.Equal(expected, p.GetType().IsCollectible));
     }
 
     [Fact]
@@ -139,6 +186,26 @@ public sealed class PluginManager_Tests : IDisposable
     }
 
     [Fact]
+    public void Load_SamePluginTwice_ReturnsFalseAndKeepsOneCopy()
+    {
+        var manager = new PluginManager();
+
+        Assert.True(manager.Load(_folder.AddDemoPlugin("A")));
+        Assert.False(manager.Load(_folder.AddDemoPlugin("B")));
+
+        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+    }
+
+    [Fact]
+    public void Load_BadAssembly_Throws()
+    {
+        var manager = new PluginManager();
+
+        Assert.Throws<BadImageFormatException>(() => manager.Load(_folder.AddCorruptPlugin()));
+        Assert.Throws<InvalidOperationException>(() => manager.Load(_folder.AddAssemblyWithoutPlugins()));
+    }
+
+    [Fact]
     public async Task Load_WithServiceProvider_InjectsHostServices()
     {
         await using ServiceProvider services = _logs.CreateServices().BuildServiceProvider();
@@ -150,7 +217,7 @@ public sealed class PluginManager_Tests : IDisposable
         Assert.Contains(_logs.Entries, e => e.Category == DemoPluginAssert.LoggerPluginCategory);
     }
 
-    [Fact(Skip = "Known issue: Load does not resolve relative paths, unlike LoadAllAsync.")]
+    [Fact]
     public void Load_RelativePath_LoadsPlugins()
     {
         string relativePath = Path.GetRelativePath(Environment.CurrentDirectory, PluginFolder.OriginalDemoPlugin);

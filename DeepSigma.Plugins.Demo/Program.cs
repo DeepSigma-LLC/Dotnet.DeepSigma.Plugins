@@ -12,7 +12,7 @@ Console.WriteLine("Starting app...");
 
 PluginManager pluginManager = new(); // ServiceProvider is optional, but allows for dependency injection in plugins
 string path = Path.Combine(AppContext.BaseDirectory, "plugins");
-await pluginManager.LoadAllAsync(path, "*Plugin.dll", false);
+await pluginManager.LoadAllAsync(path, "*Plugin.dll");
 pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEach(p => p.Execute());
 
 ///////////////////////////////////
