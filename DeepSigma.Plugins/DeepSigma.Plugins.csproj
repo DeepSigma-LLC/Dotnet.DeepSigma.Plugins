@@ -11,4 +11,8 @@
     <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\DeepSigma.Plugins.Abstractions\DeepSigma.Plugins.Abstractions.csproj" />
+  </ItemGroup>
+
 </Project>

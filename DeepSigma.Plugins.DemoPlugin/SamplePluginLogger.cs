@@ -1,5 +1,5 @@
 ﻿
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 

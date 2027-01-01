@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.TestContracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;

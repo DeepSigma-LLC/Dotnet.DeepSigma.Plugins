@@ -1,4 +1,4 @@
-namespace DeepSigma.Plugins.Abstraction;
+namespace DeepSigma.Plugins.Abstractions;
 
 /// <summary>
 /// A plugin that can be loaded into an application.

@@ -1,4 +1,4 @@
-﻿using DeepSigma.Plugins.Abstraction;
+﻿using DeepSigma.Plugins.Abstractions;
 
 namespace DeepSigma.Plugins.DemoPlugin;
 

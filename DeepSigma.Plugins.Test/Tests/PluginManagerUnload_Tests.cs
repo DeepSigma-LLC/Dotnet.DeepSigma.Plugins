@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -77,7 +77,7 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
 
         for (int i = 0; i < 3; i++)
         {
-            Assert.True(_manager.Load(path, Unloadable));
+            Assert.True(await _manager.LoadAsync(path, Unloadable, Ct));
             AssertDemoPluginsLoaded();
             Assert.Equal(PluginUnloadStatus.Unloaded, (await _manager.UnloadAsync(path)).Status);
         }
@@ -160,7 +160,7 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
 
         Assert.Empty(_manager.ActivePlugins);
         Assert.Single(_events, "disposed");
-        Assert.Throws<ObjectDisposedException>(() => _manager.Load(path));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => _manager.LoadAsync(path, ct: Ct));
         await Assert.ThrowsAsync<ObjectDisposedException>(() => _manager.LoadAllAsync([path], ct: Ct));
     }
 

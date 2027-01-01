@@ -1,5 +1,5 @@
 ﻿
-namespace DeepSigma.Plugins.Abstraction;
+namespace DeepSigma.Plugins.Abstractions;
 
 /// <summary>
 /// Manages the plugins loaded and active within the application.   

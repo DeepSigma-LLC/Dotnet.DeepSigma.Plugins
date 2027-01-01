@@ -1,4 +1,4 @@
-﻿using DeepSigma.Plugins.Abstraction;
+﻿using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Loading;
 using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.Logging;
@@ -31,8 +31,9 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     /// <summary>
     /// Loads all plugin assemblies found beneath the specified plugins root path.
     /// </summary>
-    /// <remarks>Assemblies load in path order, and the first copy of a duplicate wins. A failure does not stop the
-    /// others. If the folder does not exist, a warning is logged and nothing is loaded.</remarks>
+    /// <remarks>If the folder has several versions of an assembly, the newest is loaded and the others are reported as
+    /// duplicates. An assembly that is already active is never replaced, even by a newer version. A failure does not stop
+    /// the others. If the folder does not exist, a warning is logged and nothing is loaded.</remarks>
     /// <param name="pluginsRootPath">The root directory containing plugin assemblies.</param>
     /// <param name="searchPattern">The search pattern used to identify plugin assembly files. Example: "*Plugin.dll"</param>
     /// <param name="ct">A token that cancels the loading operation.</param>

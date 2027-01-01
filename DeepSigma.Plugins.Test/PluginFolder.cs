@@ -34,6 +34,14 @@ internal sealed class PluginFolder : IDisposable
     /// <summary>Copies the test plugin, which needs the services registered by its tests, and returns its path.</summary>
     internal string AddTestPlugin(string folder = "Test") => AddPlugin(OriginalTestPlugin, folder);
 
+    /// <summary>Generates a plugin assembly with the given name, version and plugin classes, and returns its path.</summary>
+    internal string AddGeneratedPlugin(string folder, string assemblyName, string version, params string[] pluginClasses)
+    {
+        string path = Path.Combine(Directory.CreateDirectory(Path.Combine(Root, folder)).FullName, assemblyName + ".dll");
+        GeneratedPlugin.Save(path, assemblyName, Version.Parse(version), pluginClasses);
+        return path;
+    }
+
     private string AddPlugin(string original, string folder)
     {
         string directory = Directory.CreateDirectory(Path.Combine(Root, folder)).FullName;

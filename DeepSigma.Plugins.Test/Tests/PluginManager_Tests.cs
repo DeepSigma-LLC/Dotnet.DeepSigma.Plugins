@@ -1,4 +1,4 @@
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -176,54 +176,54 @@ public sealed class PluginManager_Tests : IDisposable
     }
 
     [Fact]
-    public void Load_AbsolutePath_LoadsEveryPluginInAssembly()
+    public async Task LoadAsync_AbsolutePath_LoadsEveryPluginInAssembly()
     {
         var manager = new PluginManager();
 
-        manager.Load(_folder.AddDemoPlugin());
+        await manager.LoadAsync(_folder.AddDemoPlugin(), ct: Ct);
 
         DemoPluginAssert.BothLoaded(manager.ActivePlugins);
     }
 
     [Fact]
-    public void Load_SamePluginTwice_ReturnsFalseAndKeepsOneCopy()
+    public async Task LoadAsync_SamePluginTwice_ReturnsFalseAndKeepsOneCopy()
     {
         var manager = new PluginManager();
 
-        Assert.True(manager.Load(_folder.AddDemoPlugin("A")));
-        Assert.False(manager.Load(_folder.AddDemoPlugin("B")));
+        Assert.True(await manager.LoadAsync(_folder.AddDemoPlugin("A"), ct: Ct));
+        Assert.False(await manager.LoadAsync(_folder.AddDemoPlugin("B"), ct: Ct));
 
         DemoPluginAssert.BothLoaded(manager.ActivePlugins);
     }
 
     [Fact]
-    public void Load_BadAssembly_Throws()
+    public async Task LoadAsync_BadAssembly_Throws()
     {
         var manager = new PluginManager();
 
-        Assert.Throws<BadImageFormatException>(() => manager.Load(_folder.AddCorruptPlugin()));
-        Assert.Throws<InvalidOperationException>(() => manager.Load(_folder.AddAssemblyWithoutPlugins()));
+        await Assert.ThrowsAsync<BadImageFormatException>(() => manager.LoadAsync(_folder.AddCorruptPlugin(), ct: Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.LoadAsync(_folder.AddAssemblyWithoutPlugins(), ct: Ct));
     }
 
     [Fact]
-    public async Task Load_WithServiceProvider_InjectsHostServices()
+    public async Task LoadAsync_WithServiceProvider_InjectsHostServices()
     {
         await using ServiceProvider services = _logs.CreateServices().BuildServiceProvider();
         var manager = new PluginManager(services);
 
-        manager.Load(_folder.AddDemoPlugin());
+        await manager.LoadAsync(_folder.AddDemoPlugin(), ct: Ct);
 
         DemoPluginAssert.BothLoaded(manager.ActivePlugins);
         Assert.Contains(_logs.Entries, e => e.Category == DemoPluginAssert.LoggerPluginCategory);
     }
 
     [Fact]
-    public void Load_RelativePath_LoadsPlugins()
+    public async Task LoadAsync_RelativePath_LoadsPlugins()
     {
         string relativePath = Path.GetRelativePath(Environment.CurrentDirectory, PluginFolder.OriginalDemoPlugin);
         var manager = new PluginManager();
 
-        manager.Load(relativePath);
+        await manager.LoadAsync(relativePath, ct: Ct);
 
         DemoPluginAssert.BothLoaded(manager.ActivePlugins);
     }

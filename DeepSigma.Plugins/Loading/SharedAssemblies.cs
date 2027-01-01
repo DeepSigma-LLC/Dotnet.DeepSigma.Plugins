@@ -1,4 +1,4 @@
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using System.Reflection;
 using System.Runtime.Loader;
 
@@ -17,14 +17,15 @@ internal sealed class SharedAssemblies
 
     private SharedAssemblies(IEnumerable<Type> contracts)
     {
-        Assembly pluginContract = typeof(IPlugin).Assembly;
-        _assemblies.Add(pluginContract.GetName().Name!, pluginContract);
+        // Most plugins only reference the abstractions, but one that uses IPluginManager references this assembly too.
+        foreach (Assembly assembly in new[] { typeof(IPlugin).Assembly, typeof(IPluginManager).Assembly })
+            _assemblies.Add(assembly.GetName().Name!, assembly);
 
         foreach (Type contract in contracts)
             AddWithReferences(contract.Assembly);
     }
 
-    /// <summary>Shares only the assembly that defines <see cref="IPlugin"/>.</summary>
+    /// <summary>Shares only the plugin framework's own assemblies.</summary>
     internal static SharedAssemblies Default { get; } = new([]);
 
     /// <summary>Also shares the assemblies that define the contracts, and the assemblies those depend on.</summary>

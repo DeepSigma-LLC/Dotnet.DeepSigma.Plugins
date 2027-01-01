@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Model;
 using DeepSigma.Plugins.TestContracts;
 using Microsoft.Extensions.DependencyInjection;
@@ -67,14 +67,31 @@ public sealed class PluginContracts_Tests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AddPlugins_SharedContract_ReturnsUsablePlugins()
+    public async Task AddPlugins_SharedContract_CanBeRequestedOrInjected()
     {
+        var options = new PluginRegistrationOptions { SharedContracts = [typeof(IGreeter), typeof(IPlugin)] };
         await using ServiceProvider services = CreateServices()
-            .AddPlugins(_folder.Root, PluginFolder.SearchPattern, typeof(IGreeter))
+            .AddPlugins(_folder.Root, PluginFolder.SearchPattern, options)
+            .AddTransient<Reception>()
             .BuildServiceProvider();
         await using AsyncServiceScope scope = services.CreateAsyncScope();
 
-        Assert.Equal("Hello, Ada", Assert.Single(PluginAccess.GetPlugins<IGreeter>(scope.ServiceProvider)).Greet("Ada"));
+        Assert.Equal("Hello, Ada", Assert.Single(scope.ServiceProvider.GetPlugins<IGreeter>()).Greet("Ada"));
+        Assert.Equal("Hello, Ada", Assert.Single(scope.ServiceProvider.GetRequiredService<Reception>().Greeters).Greet("Ada"));
+        Assert.Equal(3, scope.ServiceProvider.GetPlugins<IPlugin>().Count); // listing IPlugin does not register it twice
+    }
+
+    [Fact]
+    public async Task AddPlugins_ContractNotShared_GetPluginsThrowsWithAdvice()
+    {
+        await using ServiceProvider services = CreateServices()
+            .AddPlugins(_folder.Root, PluginFolder.SearchPattern)
+            .BuildServiceProvider();
+        await using AsyncServiceScope scope = services.CreateAsyncScope();
+
+        var error = Assert.Throws<InvalidOperationException>(() => scope.ServiceProvider.GetPlugins<IGreeter>());
+
+        Assert.Contains("typeof(IGreeter)", error.Message);
     }
 
     [Fact]
@@ -119,4 +136,10 @@ public sealed class PluginContracts_Tests : IAsyncLifetime
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AssertGreets(IPluginManager manager) =>
         Assert.Equal("Hello, Ada", Assert.Single(manager.GetPlugins<IGreeter>()).Greet("Ada"));
+
+    /// <summary>An application class that is given every greeter.</summary>
+    private sealed class Reception(IEnumerable<IGreeter> greeters)
+    {
+        public IReadOnlyList<IGreeter> Greeters { get; } = [.. greeters];
+    }
 }

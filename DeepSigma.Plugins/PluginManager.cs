@@ -1,4 +1,4 @@
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Loading;
 using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,8 +28,9 @@ public sealed class PluginManager(IServiceProvider? serviceProvider = null) : IP
     /// <summary>
     /// Loads every plugin assembly found beneath a folder.
     /// </summary>
-    /// <remarks>Assemblies load in path order, and the first copy of a duplicate wins. A failure does not stop the
-    /// others. If the folder does not exist, a warning is logged and nothing is loaded.</remarks>
+    /// <remarks>If the folder has several versions of an assembly, the newest is loaded and the others are reported as
+    /// duplicates. An assembly that is already active is never replaced, even by a newer version. A failure does not stop
+    /// the others. If the folder does not exist, a warning is logged and nothing is loaded.</remarks>
     /// <param name="pluginsRootPath">The root folder containing plugin assemblies.</param>
     /// <param name="searchPattern">The search pattern used to identify plugin assembly files. Example: "*Plugin.dll"</param>
     /// <param name="options">Options for the loaded plugins, or null for the defaults.</param>
@@ -87,9 +88,10 @@ public sealed class PluginManager(IServiceProvider? serviceProvider = null) : IP
     /// <remarks>Unlike LoadAllAsync, this throws if the assembly cannot be loaded or contains no plugins.</remarks>
     /// <param name="pluginPath">The absolute or relative path of the plugin assembly.</param>
     /// <param name="options">Options for the loaded plugins, or null for the defaults.</param>
-    /// <returns>True if the plugins were loaded; false if the same plugins were already loaded.</returns>
-    public bool Load(string pluginPath, PluginLoadOptions? options = null) =>
-        Task.Run(() => LoadCoreAsync(pluginPath, options, SharedAssemblies.For(options?.SharedContracts), CancellationToken.None)).GetAwaiter().GetResult();
+    /// <param name="ct">A token that cancels the loading operation.</param>
+    /// <returns>True if the plugins were loaded; false if any version of the assembly is already active.</returns>
+    public Task<bool> LoadAsync(string pluginPath, PluginLoadOptions? options = null, CancellationToken ct = default) =>
+        Task.Run(() => LoadCoreAsync(pluginPath, options, SharedAssemblies.For(options?.SharedContracts), ct), ct);
 
     /// <summary>
     /// Disposes the plugins loaded from an assembly and unloads it, if it was loaded as unloadable.

@@ -1,26 +1,33 @@
-﻿using DeepSigma.Plugins.Abstraction;
+﻿using DeepSigma.Plugins.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeepSigma.Plugins.Model;
 
-internal sealed class LoadedPluginGroup(
-    string name,
-    string assemblyPath,
-    IReadOnlyList<IPlugin> plugins,
-    IServiceScope? scope,
-    PluginLoadContext loadContext) : IAsyncDisposable
+/// <summary>
+/// The plugins created from one assembly, with everything that must be cleaned up when they go.
+/// </summary>
+/// <remarks>It exists before its plugins do, so a failure while creating them is cleaned up by the same
+/// <see cref="DisposeAsync"/> as a normal unload.</remarks>
+internal sealed class LoadedPluginGroup(string name, string assemblyPath, PluginLoadContext loadContext) : IAsyncDisposable
 {
-    private IReadOnlyList<IPlugin>? _plugins = plugins;
-    private IServiceScope? _scope = scope;
+    private List<IPlugin>? _plugins = [];
     private PluginLoadContext? _loadContext = loadContext;
     private int _disposed;
+
+    /// <summary>Identifies the plugins. See <see cref="Loading.PluginAssembly.Name"/>.</summary>
     public string Name { get; } = name;
     public string AssemblyPath { get; } = assemblyPath;
 
     /// <summary>The group's plugins. Empty once disposed, so a caller listing active plugins during an unload is safe.</summary>
     public IReadOnlyList<IPlugin> Plugins => _plugins ?? [];
 
+    /// <summary>The service scope shared by the plugins, if there is one.</summary>
+    internal IServiceScope? Scope { get; set; }
+
     public bool IsUnloadable => _loadContext is { IsCollectible: true };
+
+    /// <summary>Adds a plugin. Only for use while the group is being created, before other threads can see it.</summary>
+    internal void Add(IPlugin plugin) => _plugins!.Add(plugin);
 
     public async ValueTask DisposeAsync()
     {
@@ -31,11 +38,11 @@ internal sealed class LoadedPluginGroup(
         foreach (var plugin in _plugins ?? [])
             await TryDisposeAsync(plugin, errors);
 
-        await TryDisposeAsync(_scope, errors);
+        await TryDisposeAsync(Scope, errors);
 
         var context = _loadContext;
         _plugins = null;
-        _scope = null;
+        Scope = null;
         _loadContext = null;
 
         if (context is { IsCollectible: true })

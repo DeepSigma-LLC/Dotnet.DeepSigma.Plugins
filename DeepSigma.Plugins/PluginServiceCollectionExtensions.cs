@@ -1,5 +1,6 @@
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Loading;
+using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -15,36 +16,34 @@ public static class PluginServiceCollectionExtensions
     /// <summary>
     /// Discovers and registers plugin implementations from assemblies in a directory.
     /// </summary>
-    /// <remarks>Assemblies are registered in path order, and the first copy of a duplicate wins. If the plugins root
-    /// directory does not exist, the service collection is returned unchanged. An assembly that cannot be loaded
-    /// throws.</remarks>
+    /// <remarks>If the directory has several versions of an assembly, only the newest is registered. An assembly that is
+    /// already registered is never replaced. If the plugins root directory does not exist, the service collection is
+    /// returned unchanged. An assembly that cannot be loaded throws.</remarks>
     /// <param name="services">The service collection to which plugins are added.</param>
     /// <param name="pluginsRootPath">The root directory containing plugin assemblies.</param>
     /// <param name="searchPattern">The search pattern used to identify plugin assembly files. Example: "*Plugin.dll"</param>
-    /// <param name="sharedContracts">The application's own interfaces or base classes that plugins implement. See
-    /// <see cref="Model.PluginLoadOptions.SharedContracts"/>.</param>
+    /// <param name="options">Options for the registered plugins, or null for the defaults.</param>
     /// <returns>The service collection.</returns>
-    public static IServiceCollection AddPlugins(this IServiceCollection services, string pluginsRootPath, string searchPattern, params Type[] sharedContracts)
+    public static IServiceCollection AddPlugins(this IServiceCollection services, string pluginsRootPath, string searchPattern, PluginRegistrationOptions? options = null)
     {
-        SharedAssemblies shared = SharedAssemblies.For(sharedContracts);
+        SharedAssemblies shared = SharedAssemblies.For(options?.SharedContracts);
         foreach (string pluginPath in PluginAssembly.FindPaths(pluginsRootPath, searchPattern))
-            Register(services, pluginPath, shared);
+            Register(services, pluginPath, shared, options);
 
         return services;
     }
 
     /// <summary>
-    /// Registers the plugin implementations in an assembly, if the file exists.
+    /// Registers the plugin implementations in an optional assembly. Does nothing if the file does not exist.
     /// </summary>
     /// <param name="services">The service collection to which plugins are added.</param>
     /// <param name="pluginPath">The absolute or relative path of the plugin assembly.</param>
-    /// <param name="sharedContracts">The application's own interfaces or base classes that plugins implement. See
-    /// <see cref="Model.PluginLoadOptions.SharedContracts"/>.</param>
+    /// <param name="options">Options for the registered plugins, or null for the defaults.</param>
     /// <returns>The service collection, unchanged if the file does not exist.</returns>
-    public static IServiceCollection AddPlugin(this IServiceCollection services, string pluginPath, params Type[] sharedContracts)
+    public static IServiceCollection AddPlugin(this IServiceCollection services, string pluginPath, PluginRegistrationOptions? options = null)
     {
         if (File.Exists(pluginPath))
-            Register(services, pluginPath, SharedAssemblies.For(sharedContracts));
+            Register(services, pluginPath, SharedAssemblies.For(options?.SharedContracts), options);
 
         return services;
     }
@@ -54,14 +53,13 @@ public static class PluginServiceCollectionExtensions
     /// </summary>
     /// <param name="services">The service collection to which plugins are added.</param>
     /// <param name="pluginPath">The absolute or relative path of the plugin assembly.</param>
-    /// <param name="sharedContracts">The application's own interfaces or base classes that plugins implement. See
-    /// <see cref="Model.PluginLoadOptions.SharedContracts"/>.</param>
+    /// <param name="options">Options for the registered plugins, or null for the defaults.</param>
     /// <returns>The service collection.</returns>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
-    public static IServiceCollection AddPluginRequired(this IServiceCollection services, string pluginPath, params Type[] sharedContracts)
+    public static IServiceCollection AddPluginRequired(this IServiceCollection services, string pluginPath, PluginRegistrationOptions? options = null)
     {
         if (!File.Exists(pluginPath)) throw new FileNotFoundException($"Plugin assembly not found at path: {pluginPath}");
-        return services.AddPlugin(pluginPath, sharedContracts);
+        return services.AddPlugin(pluginPath, options);
     }
 
     /// <summary>
@@ -79,7 +77,7 @@ public static class PluginServiceCollectionExtensions
         return services;
     }
 
-    private static void Register(IServiceCollection services, string pluginPath, SharedAssemblies shared)
+    private static void Register(IServiceCollection services, string pluginPath, SharedAssemblies shared, PluginRegistrationOptions? options)
     {
         PluginAssembly assembly = PluginAssembly.Open(pluginPath, isUnloadable: false, shared);
 
@@ -87,7 +85,17 @@ public static class PluginServiceCollectionExtensions
             return;
 
         foreach (Type type in assembly.PluginTypes)
-            services.AddTransient(typeof(IPlugin), new PluginRegistration(assembly.Name, type).Create);
+        {
+            Func<IServiceProvider, object> create = new PluginRegistration(assembly.Name, type).Create;
+            services.AddTransient(typeof(IPlugin), create);
+
+            // Lets the application ask for its own contract, such as IEnumerable<IExporter>.
+            foreach (Type contract in (options?.SharedContracts ?? []).Distinct())
+            {
+                if (contract != typeof(IPlugin) && contract.IsAssignableFrom(type))
+                    services.AddTransient(contract, create);
+            }
+        }
     }
 
     private static bool IsRegistered(IServiceCollection services, string assemblyName) =>

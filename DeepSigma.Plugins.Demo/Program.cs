@@ -1,6 +1,6 @@
 ﻿
 using DeepSigma.Plugins;
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -28,7 +28,7 @@ foreach (var plugin in pluginManager.ActivePlugins.Where(p => p.Name.Contains("P
 //    .AddPlugins(pluginsDirectory, "*Plugin.dll")
 //    .BuildServiceProvider();
 
-//IPlugin[] plugins = [.. PluginAccess.GetAllPlugins(services)];
+//IPlugin[] plugins = [.. services.GetPlugins<IPlugin>()];
 //if (plugins.Length == 0)
 //{
 //    throw new InvalidOperationException($"No plugins were found in '{pluginsDirectory}'.");

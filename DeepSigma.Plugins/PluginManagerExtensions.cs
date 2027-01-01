@@ -1,4 +1,4 @@
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Loading;
 using DeepSigma.Plugins.Model;
 

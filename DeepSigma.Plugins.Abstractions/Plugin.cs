@@ -1,4 +1,4 @@
-namespace DeepSigma.Plugins.Abstraction;
+namespace DeepSigma.Plugins.Abstractions;
 
 /// <summary>
 /// A base class for plugins that holds the plugin's details. Set them in the constructor.

@@ -1,4 +1,4 @@
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -135,14 +135,12 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
     }
 
     [Fact]
-    public async Task PluginAccess_FindsRegisteredPlugins()
+    public async Task GetPlugins_IPlugin_ReturnsEveryRegisteredPlugin()
     {
         await using ServiceProvider services = new ServiceCollection()
             .AddPlugin(_folder.AddDemoPlugin())
             .BuildServiceProvider();
 
-        DemoPluginAssert.BothLoaded(PluginAccess.GetAllPlugins(services));
-        Assert.Equal("Example Plugin", PluginAccess.GetFirstOrDefault(services, p => p.Name == "Example Plugin")?.Name);
-        Assert.Null(PluginAccess.GetFirstOrDefault(services, p => p.Name == "Unknown"));
+        DemoPluginAssert.BothLoaded(services.GetPlugins<IPlugin>());
     }
 }

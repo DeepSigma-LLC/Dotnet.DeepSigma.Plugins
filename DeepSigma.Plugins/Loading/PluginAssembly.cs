@@ -1,4 +1,4 @@
-using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.Abstractions;
 using System.Reflection;
 
 namespace DeepSigma.Plugins.Loading;
@@ -10,8 +10,9 @@ namespace DeepSigma.Plugins.Loading;
 /// see <see cref="PluginActivator"/>.</remarks>
 internal sealed class PluginAssembly
 {
-    private PluginAssembly(string path, PluginLoadContext loadContext, IReadOnlyList<Type> pluginTypes)
+    private PluginAssembly(string name, string path, PluginLoadContext loadContext, IReadOnlyList<Type> pluginTypes)
     {
+        Name = name;
         Path = path;
         LoadContext = loadContext;
         PluginTypes = pluginTypes;
@@ -26,22 +27,40 @@ internal sealed class PluginAssembly
     internal IReadOnlyList<Type> PluginTypes { get; }
 
     /// <summary>
-    /// Identifies the plugins in this assembly. Two assemblies with the same name are duplicates, wherever they are on disk.
+    /// The assembly's own name, which a renamed or copied file keeps. Two assemblies with the same name are treated as
+    /// versions of the same plugins, so only one of them can be active.
     /// </summary>
-    internal string Name => PluginTypes.Count > 0
-        ? PluginTypes[0].FullName!
-        : throw new InvalidOperationException($"No IPlugin implementations found in '{Path}'.");
+    internal string Name { get; }
 
     /// <summary>
-    /// Finds plugin assemblies beneath a folder, in a stable order. Returns nothing if the folder does not exist.
+    /// Finds plugin assemblies beneath a folder. Returns nothing if the folder does not exist.
     /// </summary>
+    /// <remarks>Assemblies are in path order, except that versions of the same assembly are together with the newest
+    /// first. Loading them in this order and skipping duplicates therefore keeps the newest.</remarks>
     internal static IReadOnlyList<string> FindPaths(string pluginsRootPath, string searchPattern)
     {
         if (!Directory.Exists(pluginsRootPath))
             return [];
 
         return [.. Directory.GetFiles(pluginsRootPath, searchPattern, SearchOption.AllDirectories)
-            .Order(StringComparer.OrdinalIgnoreCase)];
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .Select(path => (Path: path, Identity: ReadIdentity(path)))
+            .GroupBy(file => file.Identity?.Name ?? file.Path, StringComparer.OrdinalIgnoreCase)
+            .SelectMany(versions => versions.OrderByDescending(file => file.Identity?.Version))
+            .Select(file => file.Path)];
+    }
+
+    /// <summary>Reads an assembly's name and version without loading it, or null if the file is not a readable assembly.</summary>
+    private static AssemblyName? ReadIdentity(string path)
+    {
+        try
+        {
+            return AssemblyName.GetAssemblyName(path);
+        }
+        catch (Exception ex) when (ex is BadImageFormatException or IOException or UnauthorizedAccessException)
+        {
+            return null; // opening it will fail too, and report why
+        }
     }
 
     /// <summary>
@@ -55,7 +74,7 @@ internal sealed class PluginAssembly
         try
         {
             Assembly assembly = loadContext.LoadFromAssemblyPath(fullPath);
-            return new PluginAssembly(fullPath, loadContext, [.. assembly.GetTypes().Where(IsPluginType)]);
+            return new PluginAssembly(assembly.GetName().Name!, fullPath, loadContext, [.. assembly.GetTypes().Where(IsPluginType)]);
         }
         catch
         {
