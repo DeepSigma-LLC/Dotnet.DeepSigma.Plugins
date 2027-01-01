@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/demo/">
+    <Project Path="../DeepSigma.Plugins.Demo/DeepSigma.Plugins.DemoApp.csproj" />
+    <Project Path="../DeepSigma.Plugins.DemoPlugin/DeepSigma.Plugins.DemoPlugin.csproj" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="Plugin-Paths.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="DeepSigma.Plugins.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="../DeepSigma.Plugins.Test/DeepSigma.Plugins.Test.csproj" />
+  </Folder>
+</Solution>
