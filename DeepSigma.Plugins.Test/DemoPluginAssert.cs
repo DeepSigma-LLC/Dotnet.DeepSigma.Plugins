@@ -18,6 +18,6 @@ internal static class DemoPluginAssert
 
         // The demo plugins finish synchronously. Not awaiting keeps this callable from the unload tests, where an async
         // method could hold on to a plugin.
-        Assert.All(loaded, plugin => Assert.True(plugin.ExecuteAsync().IsCompletedSuccessfully));
+        Assert.All(loaded, plugin => Assert.True(Assert.IsAssignableFrom<IExecutablePlugin>(plugin).ExecuteAsync().IsCompletedSuccessfully));
     }
 }

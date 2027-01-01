@@ -13,7 +13,7 @@ Console.WriteLine("Starting app...");
 PluginManager pluginManager = new(); // ServiceProvider is optional, but allows for dependency injection in plugins
 string path = Path.Combine(AppContext.BaseDirectory, "plugins");
 await pluginManager.LoadAllAsync(path, "*Plugin.dll");
-foreach (var plugin in pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")))
+foreach (var plugin in pluginManager.GetPlugins<IExecutablePlugin>().Where(p => p.Name.Contains("Plugin")))
 {
     await plugin.ExecuteAsync();
 }
@@ -28,13 +28,13 @@ foreach (var plugin in pluginManager.ActivePlugins.Where(p => p.Name.Contains("P
 //    .AddPlugins(pluginsDirectory, "*Plugin.dll")
 //    .BuildServiceProvider();
 
-//IPlugin[] plugins = [.. services.GetPlugins<IPlugin>()];
-//if (plugins.Length == 0)
+//IReadOnlyList<IExecutablePlugin> plugins = services.GetPlugins<IExecutablePlugin>();
+//if (plugins.Count == 0)
 //{
 //    throw new InvalidOperationException($"No plugins were found in '{pluginsDirectory}'.");
 //}
 
-//foreach (IPlugin plugin in plugins)
+//foreach (IExecutablePlugin plugin in plugins)
 //{
 //    await plugin.ExecuteAsync();
 //}
@@ -54,7 +54,7 @@ foreach (var plugin in pluginManager.ActivePlugins.Where(p => p.Name.Contains("P
 //// 1. Initial load of all plugins
 //await manager.LoadAllAsync(pluginsRoot, "*Plugin.dll");
 
-//foreach (IPlugin plugin in manager.ActivePlugins)
+//foreach (IExecutablePlugin plugin in manager.GetPlugins<IExecutablePlugin>())
 //{
 //    await plugin.ExecuteAsync();
 //}
@@ -72,7 +72,7 @@ foreach (var plugin in pluginManager.ActivePlugins.Where(p => p.Name.Contains("P
 //    await Task.Delay(500); // Wait for build output to finish writing
 //    await manager.ReloadPluginAsync(e.FullPath);
 
-//    foreach (IPlugin plugin in manager.ActivePlugins)
+//    foreach (IExecutablePlugin plugin in manager.GetPlugins<IExecutablePlugin>())
 //    {
 //        await plugin.ExecuteAsync();
 //    }

@@ -1,8 +1,10 @@
 namespace DeepSigma.Plugins.Abstractions;
 
 /// <summary>
-/// A plugin that can be loaded into an application.
+/// A plugin that can be loaded into an application. Every plugin implements this, so that it can be found and identified.
 /// </summary>
+/// <remarks>What a plugin does comes from the other interfaces it implements: <see cref="IExecutablePlugin"/> if the
+/// application should run it, or contracts defined by the application.</remarks>
 public interface IPlugin
 {
     /// <summary>
@@ -19,11 +21,4 @@ public interface IPlugin
 
     /// <summary>Who wrote the plugin.</summary>
     string Author { get; }
-
-    /// <summary>
-    /// Runs the plugin. Errors are thrown; use ExecuteAllAsync on a plugin manager to keep one plugin's error from
-    /// stopping the others.
-    /// </summary>
-    /// <param name="ct">A token that asks the plugin to stop.</param>
-    Task ExecuteAsync(CancellationToken ct = default);
 }

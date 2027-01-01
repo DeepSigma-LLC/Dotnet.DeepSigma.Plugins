@@ -16,7 +16,4 @@ public abstract class Plugin : IPlugin
 
     /// <inheritdoc/>
     public required string Author { get; init; }
-
-    /// <inheritdoc/>
-    public abstract Task ExecuteAsync(CancellationToken ct = default);
 }

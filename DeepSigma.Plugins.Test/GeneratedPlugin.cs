@@ -20,16 +20,14 @@ internal static class GeneratedPlugin
             TypeBuilder type = module.DefineType($"Generated.{pluginClass}", TypeAttributes.Public, typeof(object), [typeof(IPlugin)]);
             type.DefineDefaultConstructor(MethodAttributes.Public);
 
-            Implement(type, "get_Id", typeof(Guid), [], il =>
+            Implement(type, "get_Id", typeof(Guid), il =>
             {
                 il.DeclareLocal(typeof(Guid));
                 il.Emit(OpCodes.Ldloc_0); // locals start zeroed, so this is Guid.Empty
             });
-            Implement(type, "get_Name", typeof(string), [], il => il.Emit(OpCodes.Ldstr, $"{pluginClass} {version}"));
-            Implement(type, "get_Description", typeof(string), [], il => il.Emit(OpCodes.Ldstr, ""));
-            Implement(type, "get_Author", typeof(string), [], il => il.Emit(OpCodes.Ldstr, ""));
-            Implement(type, nameof(IPlugin.ExecuteAsync), typeof(Task), [typeof(CancellationToken)],
-                il => il.Emit(OpCodes.Call, typeof(Task).GetProperty(nameof(Task.CompletedTask))!.GetMethod!));
+            Implement(type, "get_Name", typeof(string), il => il.Emit(OpCodes.Ldstr, $"{pluginClass} {version}"));
+            Implement(type, "get_Description", typeof(string), il => il.Emit(OpCodes.Ldstr, ""));
+            Implement(type, "get_Author", typeof(string), il => il.Emit(OpCodes.Ldstr, ""));
 
             type.CreateType();
         }
@@ -37,10 +35,10 @@ internal static class GeneratedPlugin
         assembly.Save(path);
     }
 
-    private static void Implement(TypeBuilder type, string name, Type returnType, Type[] parameters, Action<ILGenerator> pushResult)
+    private static void Implement(TypeBuilder type, string name, Type returnType, Action<ILGenerator> pushResult)
     {
         const MethodAttributes attributes = MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig;
-        ILGenerator il = type.DefineMethod(name, attributes, returnType, parameters).GetILGenerator();
+        ILGenerator il = type.DefineMethod(name, attributes, returnType, []).GetILGenerator();
         pushResult(il);
         il.Emit(OpCodes.Ret);
     }

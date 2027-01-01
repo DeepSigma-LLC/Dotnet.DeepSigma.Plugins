@@ -2,7 +2,7 @@
 
 namespace DeepSigma.Plugins.DemoPlugin;
 
-public class ExamplePlugin : Plugin
+public class ExamplePlugin : Plugin, IExecutablePlugin
 {
     public ExamplePlugin()
     {
@@ -12,7 +12,7 @@ public class ExamplePlugin : Plugin
         Author = "DeepSigma LLC";
     }
 
-    public override Task ExecuteAsync(CancellationToken ct = default)
+    public Task ExecuteAsync(CancellationToken ct = default)
     {
         Console.WriteLine("Executing the Example Plugin...");
         return Task.CompletedTask;

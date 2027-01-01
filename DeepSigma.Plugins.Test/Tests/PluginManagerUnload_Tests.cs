@@ -185,7 +185,7 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
     private void ExecuteTestPlugins()
     {
         Assert.Equal(3, _manager.ActivePlugins.Count);
-        Assert.All(_manager.ActivePlugins, p => Assert.True(p.ExecuteAsync().IsCompletedSuccessfully));
+        Assert.All(_manager.GetPlugins<IExecutablePlugin>(), p => Assert.True(p.ExecuteAsync().IsCompletedSuccessfully));
         Assert.Contains(_manager.ActivePlugins, p => p.Description == "Hello");
     }
 

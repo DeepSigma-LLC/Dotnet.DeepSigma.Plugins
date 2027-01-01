@@ -16,7 +16,7 @@ public sealed class TestPluginOptions
 }
 
 /// <summary>Uses each kind of service an unloadable plugin is meant to support, and records its disposal.</summary>
-public sealed class ServicesPlugin : Plugin, IAsyncDisposable
+public sealed class ServicesPlugin : Plugin, IExecutablePlugin, IAsyncDisposable
 {
     private readonly ConcurrentQueue<string> _events;
     private readonly IReadOnlySet<string> _switches;
@@ -45,7 +45,7 @@ public sealed class ServicesPlugin : Plugin, IAsyncDisposable
         _events.Enqueue($"stream open: {scopedStream.CanRead}");
     }
 
-    public override Task ExecuteAsync(CancellationToken ct = default)
+    public Task ExecuteAsync(CancellationToken ct = default)
     {
         ct.ThrowIfCancellationRequested();
         if (_switches.Contains("ThrowInExecute"))
@@ -70,7 +70,7 @@ public sealed class ServicesPlugin : Plugin, IAsyncDisposable
 }
 
 /// <summary>Created after <see cref="ServicesPlugin"/>, so a failure here must clean that one up.</summary>
-public sealed class FailingPlugin : Plugin
+public sealed class FailingPlugin : Plugin, IExecutablePlugin
 {
     public FailingPlugin(IReadOnlySet<string> switches)
     {
@@ -83,10 +83,10 @@ public sealed class FailingPlugin : Plugin
         Author = "DeepSigma LLC";
     }
 
-    public override Task ExecuteAsync(CancellationToken ct = default) => Task.CompletedTask;
+    public Task ExecuteAsync(CancellationToken ct = default) => Task.CompletedTask;
 }
 
-/// <summary>Implements a contract defined outside the plugin framework, as an application's own plugins would.</summary>
+/// <summary>Implements a contract defined outside the plugin framework, as an application's own plugins would. It cannot be run.</summary>
 public sealed class GreeterPlugin : Plugin, IGreeter
 {
     public GreeterPlugin()
@@ -98,6 +98,4 @@ public sealed class GreeterPlugin : Plugin, IGreeter
     }
 
     public string Greet(string name) => $"Hello, {name}";
-
-    public override Task ExecuteAsync(CancellationToken ct = default) => Task.CompletedTask;
 }

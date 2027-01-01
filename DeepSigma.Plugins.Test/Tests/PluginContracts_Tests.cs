@@ -112,17 +112,28 @@ public sealed class PluginContracts_Tests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task ExecuteAllAsync_OnePluginThrows_RunsTheOthers()
+    public async Task ExecuteAllAsync_OnePluginThrows_RunsTheOtherExecutablePlugins()
     {
         _switches.Add("ThrowInExecute");
         await _manager.LoadAllAsync([_path], ct: Ct);
 
         IReadOnlyList<PluginExecutionResult> results = await _manager.ExecuteAllAsync(Ct);
 
-        Assert.Equal(3, results.Count);
+        // The greeter is active but cannot be run, so it has no result.
+        Assert.Equal(3, _manager.ActivePlugins.Count);
+        Assert.Equal(["Failing Plugin", "Services Plugin"], results.Select(r => r.PluginName).Order());
         PluginExecutionResult failure = Assert.Single(results, r => !r.Succeeded);
         Assert.Equal("Services Plugin", failure.PluginName);
         Assert.Equal("Execute failed on purpose.", failure.Exception?.Message);
+    }
+
+    [Fact]
+    public async Task ExecuteAllAsync_NoExecutablePlugins_ReturnsNothing()
+    {
+        await _manager.LoadAllAsync([_folder.AddGeneratedPlugin("Generated", "ReportPlugin", "1.0", "Report")], ct: Ct);
+
+        Assert.Single(_manager.ActivePlugins);
+        Assert.Empty(await _manager.ExecuteAllAsync(Ct));
     }
 
     [Fact]

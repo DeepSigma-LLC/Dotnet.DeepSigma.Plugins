@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 
 namespace DeepSigma.Plugins.DemoPlugin;
 
-public class SamplePluginLogger : Plugin
+public class SamplePluginLogger : Plugin, IExecutablePlugin
 {
     private readonly ILogger<SamplePluginLogger>? _logger;
 
@@ -25,7 +25,7 @@ public class SamplePluginLogger : Plugin
         Author = "DeepSigma LLC";
     }
 
-    public override Task ExecuteAsync(CancellationToken ct = default)
+    public Task ExecuteAsync(CancellationToken ct = default)
     {
         _logger?.LogInformation("Wow!!! Executing the Sample Plugin 2...");
         return Task.CompletedTask;

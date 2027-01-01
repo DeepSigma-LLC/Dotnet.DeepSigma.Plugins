@@ -19,16 +19,17 @@ public static class PluginManagerExtensions
         PluginContracts.Select<T>(manager.ActivePlugins);
 
     /// <summary>
-    /// Runs every active plugin, one at a time. A plugin that throws does not stop the others.
+    /// Runs every active <see cref="IExecutablePlugin"/>, one at a time. A plugin that throws does not stop the others.
+    /// Other plugins are left out.
     /// </summary>
     /// <param name="manager">The manager whose plugins to run.</param>
     /// <param name="ct">A token that stops the run. It is also passed to each plugin.</param>
-    /// <returns>The outcome of each plugin.</returns>
+    /// <returns>The outcome of each plugin that was run.</returns>
     /// <exception cref="OperationCanceledException">The token was cancelled.</exception>
     public static async Task<IReadOnlyList<PluginExecutionResult>> ExecuteAllAsync(this IPluginManager manager, CancellationToken ct = default)
     {
         List<PluginExecutionResult> results = [];
-        foreach (IPlugin plugin in manager.ActivePlugins)
+        foreach (IExecutablePlugin plugin in manager.GetPlugins<IExecutablePlugin>())
         {
             ct.ThrowIfCancellationRequested();
             Exception? error = null;
