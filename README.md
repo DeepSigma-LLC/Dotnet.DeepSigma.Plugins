@@ -5,6 +5,7 @@ Add features to a .NET application by dropping DLLs into a folder, without rebui
 - [What is a plugin?](#what-is-a-plugin)
 - [Try the demo](#try-the-demo)
 - [Your first plugin](#your-first-plugin)
+- [Installing the packages](#installing-the-packages)
 - [Plugins that do your own kind of work](#plugins-that-do-your-own-kind-of-work)
 - [Writing your own plugins](#writing-your-own-plugins)
 - [Choosing how to load plugins](#choosing-how-to-load-plugins)
@@ -66,7 +67,7 @@ Paper,8.99
 
 ## Your first plugin
 
-The packages are not on NuGet yet, so these steps create a plugin and an application inside your clone of this repository.
+These steps create a plugin and an application inside your clone of this repository, so you do not need the packages. For your own projects, see [Installing the packages](#installing-the-packages).
 
 ### 1. Create the projects
 
@@ -189,6 +190,20 @@ dotnet run --project MyApp
 `"*Plugin.dll"` is the pattern for the plugins' file names, which is why the project is called `HelloPlugin`. Plugins run one at a time, in the order they were loaded, and one bad plugin does not stop the others: a DLL that cannot be loaded is listed in `Failures`, and a plugin that throws while running is reported in its own result.
 
 If it does not work, see [Troubleshooting](#troubleshooting).
+
+## Installing the packages
+
+The packages are on the DeepSigma-LLC package feed on GitHub (`https://nuget.pkg.github.com/DeepSigma-LLC/index.json`). Add that feed as a package source, with a GitHub token that is allowed to read packages. Then, in the application's project:
+
+```powershell
+dotnet add package DeepSigma.Plugins
+```
+
+And in each plugin's project:
+
+```powershell
+dotnet add package DeepSigma.Plugins.Abstractions
+```
 
 ## Plugins that do your own kind of work
 

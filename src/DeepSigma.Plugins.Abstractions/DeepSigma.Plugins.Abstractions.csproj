@@ -9,8 +9,23 @@
     <Title>DeepSigma.Plugins.Abstractions</Title>
     <Version>1.0.0</Version>
     <Authors>DeepSigma LLC</Authors>
+    <Description>The interfaces and base class for writing plugins for applications that use DeepSigma.Plugins. Has no dependencies.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.Plugins</PackageProjectUrl>
+    <PackageIcon>DeepSigma.png</PackageIcon>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.Plugins</RepositoryUrl>
   </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\Assets\DeepSigma.png">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+    <None Include="README.md">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+  </ItemGroup>
 
 </Project>

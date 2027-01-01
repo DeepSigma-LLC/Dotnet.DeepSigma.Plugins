@@ -9,13 +9,20 @@
     <Title>DeepSigma.Plugins</Title>
     <Version>1.0.0</Version>
     <Authors>DeepSigma LLC</Authors>
+    <Description>Loads plugins into .NET applications, with or without dependency injection. Supports application-defined plugin contracts, isolated dependencies, unloading and hot reload.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageProjectUrl>https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.Plugins</PackageProjectUrl>
+    <PackageIcon>DeepSigma.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <RepositoryUrl>https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.Plugins</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\..\README.md">
+    <None Include="..\Assets\DeepSigma.png">
+      <Pack>True</Pack>
+      <PackagePath>\</PackagePath>
+    </None>
+    <None Include="README.md">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
     </None>

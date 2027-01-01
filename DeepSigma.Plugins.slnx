@@ -4,7 +4,6 @@
     <File Path="docs/01-Writing-a-Plugin.md" />
     <File Path="docs/02-Unloading-Plugins.md" />
     <File Path="docs/03-Hot-Reload.md" />
-    <File Path="src/DeepSigma.Plugins/Plugin-Paths.md" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/DeepSigma.Plugins.Demo/DeepSigma.Plugins.DemoApp.csproj" />
