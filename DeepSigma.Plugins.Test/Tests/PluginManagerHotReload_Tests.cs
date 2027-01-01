@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
@@ -109,6 +111,108 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReloadPluginAsync_NewVersionIsBroken_KeepsOldVersionUntilFixed()
+    {
+        string path = _folder.AddGeneratedPlugin("Report", "ReportPlugin", "1.0", "Report");
+        await _manager.ReloadPluginAsync(path, Ct);
+
+        await File.WriteAllTextAsync(path, "This is not an assembly.", Ct);
+        await Assert.ThrowsAsync<BadImageFormatException>(() => _manager.ReloadPluginAsync(path, Ct));
+        Assert.Equal(["Report 1.0"], Names());
+
+        GeneratedPlugin.Save(path, "ReportPlugin", new Version(2, 0), ["Report"]);
+        Assert.True(await _manager.ReloadPluginAsync(path, Ct));
+        Assert.Equal(["Report 2.0"], Names());
+    }
+
+    [Fact]
+    public async Task ReloadPluginAsync_NewConstructorThrows_KeepsOldVersion()
+    {
+        var events = new ConcurrentQueue<string>();
+        var switches = new HashSet<string>();
+        await using ServiceProvider services = _logs.CreateServices()
+            .AddTestPluginServices(events, switches)
+            .AddSingleton<PluginManagerHotReload>()
+            .BuildServiceProvider();
+        var manager = services.GetRequiredService<PluginManagerHotReload>();
+        string path = _folder.AddTestPlugin();
+        await manager.ReloadPluginAsync(path, Ct);
+
+        switches.Add("ThrowInConstructor");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => manager.ReloadPluginAsync(path, Ct));
+
+        Assert.Equal(3, manager.ActivePlugins.Count);
+        Assert.Single(events, "disposed"); // only the new copy that failed
+    }
+
+    [Fact]
+    public async Task ReloadPluginAsync_FileDeleted_UnloadsPlugins()
+    {
+        string path = _folder.AddDemoPlugin();
+        await _manager.ReloadPluginAsync(path, Ct);
+
+        File.Delete(path);
+
+        Assert.False(await _manager.ReloadPluginAsync(path, Ct));
+        Assert.Empty(_manager.ActivePlugins);
+    }
+
+    [Fact]
+    public async Task TemporaryCopies_AreDeletedAfterReloadAndDispose()
+    {
+        string path = _folder.AddDemoPlugin();
+        await _manager.ReloadPluginAsync(path, Ct);
+        string first = CopiedFolder();
+
+        await _manager.ReloadPluginAsync(path, Ct);
+        string second = CopiedFolder();
+        Assert.NotEqual(first, second);
+        Assert.False(Directory.Exists(first));
+        Assert.True(Directory.Exists(second));
+
+        await _manager.DisposeAsync();
+        Assert.False(Directory.Exists(Path.GetDirectoryName(second)));
+    }
+
+    [Fact]
+    public async Task TemporaryCopies_LeftByCrash_AreDeletedButThoseInUseAreKept()
+    {
+        // Other tests, and other test runs, clean up the same temp folder at the same time. So the folder in use is held from
+        // the moment it can be recognized, and the abandoned one may be deleted by someone else.
+        string abandoned = CreateCopiesFolder();
+        File.WriteAllText(Path.Combine(abandoned, "in-use"), "");
+        string inUse = CreateCopiesFolder();
+        using (new FileStream(Path.Combine(inUse, "in-use"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        {
+            await _manager.ReloadPluginAsync(_folder.AddDemoPlugin(), Ct);
+
+            for (int i = 0; Directory.Exists(abandoned) && i < 100; i++)
+                await Task.Delay(20, Ct);
+
+            Assert.False(Directory.Exists(abandoned));
+            Assert.True(File.Exists(Path.Combine(inUse, "1", "Plugin.dll")));
+            Directory.Delete(Path.Combine(inUse, "1"), recursive: true);
+        }
+
+        try
+        {
+            Directory.Delete(inUse, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Someone else is already deleting it, now that it is no longer in use.
+        }
+
+        static string CreateCopiesFolder()
+        {
+            string root = Directory.CreateTempSubdirectory("DeepSigma.Plugins-").FullName;
+            Directory.CreateDirectory(Path.Combine(root, "1"));
+            File.WriteAllText(Path.Combine(root, "1", "Plugin.dll"), "");
+            return root;
+        }
+    }
+
+    [Fact]
     public async Task DisposeAsync_UnloadsPluginsAndRejectsFurtherReloads()
     {
         string path = _folder.AddDemoPlugin();
@@ -135,7 +239,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
         Assert.Equal(2, result.Failures.Count);
     }
 
-    [Fact(Skip = "Known issue: a loaded plugin DLL stays locked on Windows, so it cannot be rebuilt.")]
+    [Fact]
     public async Task ReloadPluginAsync_LoadedPluginFile_CanBeOverwritten()
     {
         string path = _folder.AddDemoPlugin();
@@ -157,6 +261,12 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
 
         Assert.DoesNotContain(_logs.Entries, e => e.Level == LogLevel.Warning);
     }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private List<string> Names() => [.. _manager.ActivePlugins.Select(p => p.Name)];
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private string CopiedFolder() => Path.GetDirectoryName(_manager.ActivePlugins[0].GetType().Assembly.Location)!;
 
     private sealed class EmptyServiceProvider : IServiceProvider
     {

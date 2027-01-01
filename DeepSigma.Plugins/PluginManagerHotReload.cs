@@ -6,6 +6,11 @@ using System.Collections.Concurrent;
 
 namespace DeepSigma.Plugins;
 
+/// <summary>
+/// Loads plugins that can be rebuilt and reloaded while the application is running.
+/// </summary>
+/// <remarks>Plugins run from a temporary copy of their folder, so the original files are never locked. A plugin that
+/// writes files next to its own assembly writes them to the copy, which is deleted when the plugin is unloaded.</remarks>
 public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
 {
     private readonly IServiceProvider _serviceProvider;
@@ -13,6 +18,8 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     private readonly ConcurrentDictionary<string, LoadedPluginGroup> _loadedGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _reloadLock = new(1, 1);
     private readonly SharedAssemblies _shared;
+    private PluginCopies? _copies;
+    private bool _isAnyStillReferenced;
     private bool _disposed;
 
     /// <param name="serviceProvider">Supplies constructor arguments for plugins.</param>
@@ -67,11 +74,13 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     /// <summary>
     /// Reloads the plugin assembly at the specified path.
     /// </summary>
-    /// <remarks>Unloads an existing version, waits for it to unload, and loads the assembly again if the file
-    /// exists.</remarks>
+    /// <remarks>The new version is loaded before the old one is disposed, so both exist briefly. If the new version cannot
+    /// be loaded, this throws and the old one stays active. If the file no longer exists, the old version is
+    /// unloaded.</remarks>
     /// <param name="pluginPath">The path of the plugin assembly to reload.</param>
     /// <param name="ct">A token that cancels waiting for another reload to finish. A reload that has started runs to completion.</param>
-    /// <returns>True if the plugins were loaded; false if the file no longer exists or the same plugins are loaded from another path.</returns>
+    /// <returns>True if the plugins were loaded; false if the file no longer exists or another version of the assembly is
+    /// active from a different path.</returns>
     public async Task<bool> ReloadPluginAsync(string pluginPath, CancellationToken ct = default)
     {
         string fullPath = Path.GetFullPath(pluginPath);
@@ -81,22 +90,25 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            // 1. Unload the previous version if it already exists
-            await UnloadInternalAsync(fullPath);
+            _loadedGroups.TryGetValue(fullPath, out LoadedPluginGroup? oldGroup);
 
-            // 2. Load the new assembly and instantiate all IPlugin types
             if (!File.Exists(fullPath))
-                return false;
-
-            LoadedPluginGroup? group = await LoadGroupAsync(fullPath);
-            if (group is null)
             {
-                _logger.LogWarning("Skipped {Path}; the same plugins are already loaded from another path.", fullPath);
+                _loadedGroups.TryRemove(fullPath, out _);
+                await UnloadAsync(oldGroup);
                 return false;
             }
 
-            _loadedGroups[fullPath] = group;
-            _logger.LogInformation("Loaded {Count} plugin(s) from {File}", group.Plugins.Count, Path.GetFileName(fullPath));
+            LoadedPluginGroup? newGroup = await LoadGroupAsync(fullPath);
+            if (newGroup is null)
+            {
+                _logger.LogWarning("Skipped {Path}; another version of the assembly is active from a different path.", fullPath);
+                return false;
+            }
+
+            _loadedGroups[fullPath] = newGroup;
+            _logger.LogInformation("Loaded {Count} plugin(s) from {File}", newGroup.Plugins.Count, Path.GetFileName(fullPath));
+            await UnloadAsync(oldGroup);
             return true;
         }
         finally
@@ -106,36 +118,58 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     }
 
     /// <summary>
-    /// Opens a plugin assembly and creates its plugins, unless the same plugins are loaded from another path.
+    /// Copies a plugin assembly, opens the copy and creates its plugins.
     /// </summary>
-    /// <param name="fullPath">The full path of the assembly to load.</param>
-    /// <returns>The loaded plugin group, or null if it is a duplicate.</returns>
+    /// <param name="fullPath">The full path of the original assembly.</param>
+    /// <returns>The loaded plugin group, or null if the assembly is already active from a different path.</returns>
     private async Task<LoadedPluginGroup?> LoadGroupAsync(string fullPath)
     {
-        PluginAssembly assembly = PluginAssembly.Open(fullPath, isUnloadable: true, _shared);
-
-        if (assembly.PluginTypes.Count > 0
-            && _loadedGroups.Values.Any(g => string.Equals(g.Name, assembly.Name, StringComparison.OrdinalIgnoreCase)))
+        _copies ??= new PluginCopies();
+        string copiedPath = _copies.Copy(fullPath);
+        try
         {
-            assembly.Unload();
-            return null;
-        }
+            PluginAssembly assembly = PluginAssembly.Open(fullPath, isUnloadable: true, _shared, copiedPath);
 
-        return await PluginActivator.CreateGroupAsync(assembly, _serviceProvider);
+            if (assembly.PluginTypes.Count > 0 && IsActiveFromAnotherPath(assembly))
+            {
+                assembly.Unload();
+                PluginCopies.Delete(copiedPath);
+                return null;
+            }
+
+            LoadedPluginGroup group = await PluginActivator.CreateGroupAsync(assembly, _serviceProvider);
+            group.CopiedPath = copiedPath;
+            return group;
+        }
+        catch
+        {
+            PluginCopies.Delete(copiedPath);
+            throw;
+        }
     }
 
+    private bool IsActiveFromAnotherPath(PluginAssembly assembly) => _loadedGroups.Values.Any(
+        g => string.Equals(g.Name, assembly.Name, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(g.AssemblyPath, assembly.Path, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>
-    /// Disposes and unloads the plugin group loaded from the specified full path, if there is one.
+    /// Disposes and unloads a plugin group that is no longer active, and deletes its copy.
     /// </summary>
-    /// <remarks>Logs a warning if the plugins remain in memory.</remarks>
-    private async Task UnloadInternalAsync(string fullPath)
+    /// <remarks>Logs a warning if the plugins remain in memory. Their copy is then kept, as they may still need it.</remarks>
+    private async Task UnloadAsync(LoadedPluginGroup? group)
     {
-        if (!_loadedGroups.TryRemove(fullPath, out LoadedPluginGroup? group))
+        if (group is null)
             return;
 
         (WeakReference context, _) = await PluginUnloader.DisposeAsync(group, _logger);
-        if (!await PluginUnloader.WaitForUnloadAsync(context))
-            _logger.LogWarning("Plugins from {Path} are still in memory; something still references them.", fullPath);
+        if (await PluginUnloader.WaitForUnloadAsync(context))
+        {
+            PluginCopies.Delete(group.CopiedPath!);
+            return;
+        }
+
+        _isAnyStillReferenced = true;
+        _logger.LogWarning("Plugins from {Path} are still in memory; something still references them.", group.AssemblyPath);
     }
 
     /// <summary>
@@ -150,7 +184,15 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
             _disposed = true;
 
             foreach (string path in _loadedGroups.Keys.ToList())
-                await UnloadInternalAsync(path);
+            {
+                _loadedGroups.TryRemove(path, out LoadedPluginGroup? group);
+                await UnloadAsync(group);
+            }
+
+            if (_isAnyStillReferenced)
+                _copies?.Abandon();
+            else
+                _copies?.Dispose();
         }
         finally
         {

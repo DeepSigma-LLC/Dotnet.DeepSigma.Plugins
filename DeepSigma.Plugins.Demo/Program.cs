@@ -54,10 +54,8 @@ foreach (var plugin in pluginManager.GetPlugins<IExecutablePlugin>().Where(p => 
 //// 1. Initial load of all plugins
 //await manager.LoadAllAsync(pluginsRoot, "*Plugin.dll");
 
-//foreach (IExecutablePlugin plugin in manager.GetPlugins<IExecutablePlugin>())
-//{
-//    await plugin.ExecuteAsync();
-//}
+//// ExecuteAllAsync does not leave a variable holding a plugin, which would keep the old version in memory after a reload.
+//await manager.ExecuteAllAsync();
 
 //// 2. Watch all subfolders for individual plugin rebuilds
 //using var watcher = new FileSystemWatcher(pluginsRoot, "*Plugin.dll")
@@ -67,14 +65,27 @@ foreach (var plugin in pluginManager.GetPlugins<IExecutablePlugin>().Where(p => 
 //    EnableRaisingEvents = true
 //};
 
+//// One build raises several events for a file, so reload only once they stop.
+//Dictionary<string, CancellationTokenSource> pending = [];
 //watcher.Changed += async (_, e) =>
 //{
-//    await Task.Delay(500); // Wait for build output to finish writing
-//    await manager.ReloadPluginAsync(e.FullPath);
+//    if (pending.TryGetValue(e.FullPath, out CancellationTokenSource? earlier))
+//        earlier.Cancel();
 
-//    foreach (IExecutablePlugin plugin in manager.GetPlugins<IExecutablePlugin>())
+//    CancellationTokenSource current = pending[e.FullPath] = new();
+//    try
 //    {
-//        await plugin.ExecuteAsync();
+//        await Task.Delay(500, current.Token);
+//        await manager.ReloadPluginAsync(e.FullPath);
+//        await manager.ExecuteAllAsync();
+//    }
+//    catch (OperationCanceledException)
+//    {
+//        // A newer event replaced this one.
+//    }
+//    catch (Exception ex)
+//    {
+//        Console.WriteLine($"Reload failed, so the previous version is still active: {ex.Message}");
 //    }
 //};
 

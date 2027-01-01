@@ -24,6 +24,9 @@ internal sealed class LoadedPluginGroup(string name, string assemblyPath, Plugin
     /// <summary>The service scope shared by the plugins, if there is one.</summary>
     internal IServiceScope? Scope { get; set; }
 
+    /// <summary>The temporary copy the plugins were loaded from, or null if they were loaded from the original.</summary>
+    internal string? CopiedPath { get; set; }
+
     public bool IsUnloadable => _loadContext is { IsCollectible: true };
 
     /// <summary>Adds a plugin. Only for use while the group is being created, before other threads can see it.</summary>

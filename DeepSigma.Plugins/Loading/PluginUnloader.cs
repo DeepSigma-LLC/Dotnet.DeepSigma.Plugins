@@ -31,7 +31,7 @@ internal static class PluginUnloader
     }
 
     /// <summary>
-    /// Waits for an unloading assembly to leave memory.
+    /// Waits for an unloading assembly to leave memory and release its files.
     /// </summary>
     /// <returns>True if it did; false if something still references the plugins.</returns>
     /// <remarks>Always runs on another thread, so the caller's stack frames cannot keep the plugins alive.</remarks>
@@ -46,6 +46,13 @@ internal static class PluginUnloader
             GC.WaitForPendingFinalizers();
         }
 
-        return !context.IsAlive;
+        if (context.IsAlive)
+            return false;
+
+        // The plugins are gone, but .NET may not have released their files yet. That takes one more collection, and matters
+        // because callers go on to replace or delete the files.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        return true;
     });
 }

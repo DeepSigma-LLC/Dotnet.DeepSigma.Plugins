@@ -66,14 +66,19 @@ internal sealed class PluginAssembly
     /// <summary>
     /// Opens the assembly at an absolute or relative path and finds its plugin types.
     /// </summary>
-    internal static PluginAssembly Open(string path, bool isUnloadable, SharedAssemblies shared)
+    /// <param name="path">The path that identifies the assembly.</param>
+    /// <param name="isUnloadable">Whether the assembly can be unloaded.</param>
+    /// <param name="shared">The assemblies to take from the host.</param>
+    /// <param name="copiedPath">A copy of the assembly to load in its place, or null to load the original.</param>
+    internal static PluginAssembly Open(string path, bool isUnloadable, SharedAssemblies shared, string? copiedPath = null)
     {
         string fullPath = System.IO.Path.GetFullPath(path); // LoadFromAssemblyPath requires an absolute path
-        var loadContext = new PluginLoadContext(fullPath, isUnloadable, shared);
+        string loadPath = copiedPath ?? fullPath;
+        var loadContext = new PluginLoadContext(loadPath, isUnloadable, shared);
 
         try
         {
-            Assembly assembly = loadContext.LoadFromAssemblyPath(fullPath);
+            Assembly assembly = loadContext.LoadFromAssemblyPath(loadPath);
             return new PluginAssembly(assembly.GetName().Name!, fullPath, loadContext, [.. assembly.GetTypes().Where(IsPluginType)]);
         }
         catch
