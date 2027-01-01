@@ -18,7 +18,7 @@ public static class PluginManagerExtensions
         PluginContracts.Select<T>(manager.ActivePlugins);
 
     /// <summary>
-    /// Runs every active <see cref="IExecutablePlugin"/>, one at a time. A plugin that throws does not stop the others.
+    /// Runs every active <see cref="IExecutablePlugin"/>, one at a time and in the order they were loaded. A plugin that throws does not stop the others.
     /// Other plugins are left out.
     /// </summary>
     /// <param name="manager">The manager whose plugins to run.</param>

@@ -74,6 +74,9 @@ internal sealed class PluginAssembly
     {
         string fullPath = System.IO.Path.GetFullPath(path); // LoadFromAssemblyPath requires an absolute path
         string loadPath = copiedPath ?? fullPath;
+        if (!File.Exists(loadPath))
+            throw new FileNotFoundException($"Plugin assembly not found at path: {loadPath}", loadPath);
+
         var loadContext = new PluginLoadContext(loadPath, isUnloadable, shared);
 
         try

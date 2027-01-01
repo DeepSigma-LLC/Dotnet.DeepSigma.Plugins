@@ -150,6 +150,30 @@ public sealed class PluginManager_Tests : IDisposable
     }
 
     [Fact]
+    public async Task ActivePlugins_KeepsLoadOrder()
+    {
+        string[] names = ["A", "B", "C", "D", "E"];
+        foreach (string name in names.Reverse())
+            _folder.AddGeneratedPlugin(name, name + "Plugin", "1.0", name);
+        await using var manager = new PluginManager();
+
+        await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
+
+        Assert.Equal(names.Select(n => n + " 1.0"), manager.ActivePlugins.Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task LoadAsync_MissingFile_ThrowsFileNotFound()
+    {
+        string missing = Path.Combine(_folder.Root, "Missing.dll");
+        await using var manager = new PluginManager();
+
+        var error = await Assert.ThrowsAsync<FileNotFoundException>(() => manager.LoadAsync(missing, ct: Ct));
+
+        Assert.Equal(missing, error.FileName);
+    }
+
+    [Fact]
     public async Task LoadAllAsync_CancelledToken_Throws()
     {
         string path = _folder.AddDemoPlugin();

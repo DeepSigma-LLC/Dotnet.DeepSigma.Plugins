@@ -47,6 +47,50 @@ public sealed class PluginContracts_Tests : IAsyncLifetime
         Assert.Equal(expected, (await _manager.UnloadAsync(_path)).Status);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task IPluginManager_LoadsWithRegisteredOptions_WhicheverManagerIsUsed(bool useHotReload)
+    {
+        var options = new PluginLoadOptions { SharedContracts = [typeof(IGreeter)] };
+        IServiceCollection registrations = CreateServices();
+        if (useHotReload)
+            registrations.AddPluginManagerHotReload(options);
+        else
+            registrations.AddPluginManager(options);
+        await using ServiceProvider services = registrations.BuildServiceProvider();
+        var manager = services.GetRequiredService<IPluginManager>();
+
+        PluginLoadResult result = await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
+
+        Assert.Equal([_path], result.LoadedPaths);
+        Assert.IsType(useHotReload ? typeof(PluginManagerHotReload) : typeof(PluginManager), manager);
+        AssertGreets(manager);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task LoadAllAsync_SlowPlugin_DoesNotBlockCaller(bool useHotReload)
+    {
+        using var gate = new ManualResetEventSlim();
+        IServiceCollection registrations = CreateServices().AddScoped<Stream>(_ =>
+        {
+            gate.Wait(TimeSpan.FromSeconds(5)); // the plugin's constructor waits here
+            return new MemoryStream();
+        });
+        await using ServiceProvider services = useHotReload
+            ? registrations.AddPluginManagerHotReload().BuildServiceProvider()
+            : registrations.AddPluginManager().BuildServiceProvider();
+
+        Task<PluginLoadResult> loading = services.GetRequiredService<IPluginManager>().LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
+        bool wasStillLoading = !loading.IsCompleted;
+        gate.Set();
+
+        Assert.True(wasStillLoading);
+        Assert.Single((await loading).LoadedPaths);
+    }
+
     [Fact]
     public async Task GetPlugins_ContractNotShared_ThrowsWithAdvice()
     {

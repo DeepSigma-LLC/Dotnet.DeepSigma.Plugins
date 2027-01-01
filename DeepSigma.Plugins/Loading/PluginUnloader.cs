@@ -1,4 +1,3 @@
-using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.Logging;
 
 namespace DeepSigma.Plugins.Loading;
@@ -9,6 +8,19 @@ namespace DeepSigma.Plugins.Loading;
 internal static class PluginUnloader
 {
     private const int MaxAttempts = 10;
+
+    /// <summary>
+    /// Disposes a group, unloads its assembly and reports whether it left memory. Logs a warning if it did not.
+    /// </summary>
+    internal static async Task<PluginUnloadResult> UnloadAsync(LoadedPluginGroup group, ILogger? logger)
+    {
+        (WeakReference context, IReadOnlyList<string> errors) = await DisposeAsync(group, logger);
+        if (await WaitForUnloadAsync(context))
+            return new PluginUnloadResult(PluginUnloadStatus.Unloaded, errors);
+
+        logger?.LogWarning("Plugins from {Path} are still in memory; something still references them.", group.AssemblyPath);
+        return new PluginUnloadResult(PluginUnloadStatus.StillReferenced, errors);
+    }
 
     /// <summary>
     /// Disposes a group and starts unloading its assembly, if it is unloadable. Errors are logged and returned.
@@ -35,7 +47,7 @@ internal static class PluginUnloader
     /// </summary>
     /// <returns>True if it did; false if something still references the plugins.</returns>
     /// <remarks>Always runs on another thread, so the caller's stack frames cannot keep the plugins alive.</remarks>
-    internal static Task<bool> WaitForUnloadAsync(WeakReference context) => Task.Run(async () =>
+    private static Task<bool> WaitForUnloadAsync(WeakReference context) => Task.Run(async () =>
     {
         for (int attempt = 0; context.IsAlive && attempt < MaxAttempts; attempt++)
         {

@@ -1,8 +1,7 @@
-﻿using DeepSigma.Plugins.Loading;
-using System.Reflection;
+﻿using System.Reflection;
 using System.Runtime.Loader;
 
-namespace DeepSigma.Plugins;
+namespace DeepSigma.Plugins.Loading;
 
 /// <summary>
 /// Custom plugin load context used to resolve package dependencies at runtime.

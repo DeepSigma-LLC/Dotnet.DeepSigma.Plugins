@@ -1,8 +1,6 @@
 ﻿using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Loading;
-using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.Logging;
-using System.Collections.Concurrent;
 
 namespace DeepSigma.Plugins;
 
@@ -15,12 +13,12 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
 {
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<PluginManagerHotReload> _logger;
-    private readonly ConcurrentDictionary<string, LoadedPluginGroup> _loadedGroups = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ActivePluginGroups _groups = new();
     private readonly SemaphoreSlim _reloadLock = new(1, 1);
     private readonly SharedAssemblies _shared;
     private PluginCopies? _copies;
     private bool _isAnyStillReferenced;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <param name="serviceProvider">Supplies constructor arguments for plugins.</param>
     /// <param name="logger">Receives load and unload messages.</param>
@@ -33,43 +31,20 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     }
 
     /// <inheritdoc/>
-    public IReadOnlyList<IPlugin> ActivePlugins => _loadedGroups.Values.SelectMany(g => g.Plugins).ToList();
+    public IReadOnlyList<IPlugin> ActivePlugins => _groups.Plugins;
 
     /// <summary>
     /// Loads all plugin assemblies found beneath the specified plugins root path.
     /// </summary>
     /// <remarks>If the folder has several versions of an assembly, the newest is loaded and the others are reported as
-    /// duplicates. An assembly that is already active is never replaced, even by a newer version. A failure does not stop
-    /// the others. If the folder does not exist, a warning is logged and nothing is loaded.</remarks>
+    /// duplicates. An assembly that is already active from the same path is reloaded, but one from a different path is
+    /// never replaced, even by a newer version. A failure does not stop the others. If the folder does not exist, a warning is logged and nothing is loaded.</remarks>
     /// <param name="pluginsRootPath">The root directory containing plugin assemblies.</param>
     /// <param name="searchPattern">The search pattern used to identify plugin assembly files. Example: "*Plugin.dll"</param>
     /// <param name="ct">A token that cancels the loading operation.</param>
     /// <returns>What was loaded, skipped and failed.</returns>
-    public async Task<PluginLoadResult> LoadAllAsync(string pluginsRootPath, string searchPattern, CancellationToken ct = default)
-    {
-        if (!Directory.Exists(pluginsRootPath))
-            _logger.LogWarning("Plugin folder {Folder} does not exist; no plugins were loaded from it.", pluginsRootPath);
-
-        List<string> loaded = [];
-        List<string> duplicates = [];
-        List<PluginLoadFailure> failures = [];
-
-        foreach (string path in PluginAssembly.FindPaths(pluginsRootPath, searchPattern))
-        {
-            try
-            {
-                bool added = await ReloadPluginAsync(path, ct);
-                (added ? loaded : duplicates).Add(Path.GetFullPath(path));
-            }
-            catch (Exception ex) when (!_disposed && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
-            {
-                _logger.LogError(ex, "Failed to load plugin {Path}", path);
-                failures.Add(new PluginLoadFailure(path, ex));
-            }
-        }
-
-        return new PluginLoadResult(loaded, duplicates, failures);
-    }
+    public Task<PluginLoadResult> LoadAllAsync(string pluginsRootPath, string searchPattern, CancellationToken ct = default) =>
+        new PluginBatch(path => ReloadCoreAsync(path, ct), () => _disposed, _logger).LoadFolderAsync(pluginsRootPath, searchPattern, ct);
 
     /// <summary>
     /// Reloads the plugin assembly at the specified path.
@@ -81,7 +56,10 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     /// <param name="ct">A token that cancels waiting for another reload to finish. A reload that has started runs to completion.</param>
     /// <returns>True if the plugins were loaded; false if the file no longer exists or another version of the assembly is
     /// active from a different path.</returns>
-    public async Task<bool> ReloadPluginAsync(string pluginPath, CancellationToken ct = default)
+    public Task<bool> ReloadPluginAsync(string pluginPath, CancellationToken ct = default) =>
+        Task.Run(() => ReloadCoreAsync(pluginPath, ct), ct); // copying and loading block, so keep them off the caller's thread
+
+    private async Task<bool> ReloadCoreAsync(string pluginPath, CancellationToken ct)
     {
         string fullPath = Path.GetFullPath(pluginPath);
 
@@ -90,25 +68,37 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
-            _loadedGroups.TryGetValue(fullPath, out LoadedPluginGroup? oldGroup);
+            LoadedPluginGroup? oldGroup = _groups.FindByPath(fullPath);
 
             if (!File.Exists(fullPath))
             {
-                _loadedGroups.TryRemove(fullPath, out _);
-                await UnloadAsync(oldGroup);
+                if (oldGroup is not null)
+                {
+                    _groups.Remove(oldGroup);
+                    await UnloadAsync(oldGroup);
+                }
+
                 return false;
             }
 
-            LoadedPluginGroup? newGroup = await LoadGroupAsync(fullPath);
+            LoadedPluginGroup? newGroup = await LoadGroupAsync(fullPath, oldGroup);
             if (newGroup is null)
             {
                 _logger.LogWarning("Skipped {Path}; another version of the assembly is active from a different path.", fullPath);
                 return false;
             }
 
-            _loadedGroups[fullPath] = newGroup;
             _logger.LogInformation("Loaded {Count} plugin(s) from {File}", newGroup.Plugins.Count, Path.GetFileName(fullPath));
-            await UnloadAsync(oldGroup);
+            if (oldGroup is null)
+            {
+                _groups.TryAdd(newGroup);
+            }
+            else
+            {
+                _groups.Replace(oldGroup, newGroup);
+                await UnloadAsync(oldGroup);
+            }
+
             return true;
         }
         finally
@@ -121,8 +111,9 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     /// Copies a plugin assembly, opens the copy and creates its plugins.
     /// </summary>
     /// <param name="fullPath">The full path of the original assembly.</param>
+    /// <param name="oldGroup">The version that is active from the same path, if there is one.</param>
     /// <returns>The loaded plugin group, or null if the assembly is already active from a different path.</returns>
-    private async Task<LoadedPluginGroup?> LoadGroupAsync(string fullPath)
+    private async Task<LoadedPluginGroup?> LoadGroupAsync(string fullPath, LoadedPluginGroup? oldGroup)
     {
         _copies ??= new PluginCopies();
         string copiedPath = _copies.Copy(fullPath);
@@ -130,7 +121,8 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
         {
             PluginAssembly assembly = PluginAssembly.Open(fullPath, isUnloadable: true, _shared, copiedPath);
 
-            if (assembly.PluginTypes.Count > 0 && IsActiveFromAnotherPath(assembly))
+            LoadedPluginGroup? active = _groups.FindByName(assembly.Name);
+            if (assembly.PluginTypes.Count > 0 && active is not null && active != oldGroup)
             {
                 assembly.Unload();
                 PluginCopies.Delete(copiedPath);
@@ -148,28 +140,17 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
         }
     }
 
-    private bool IsActiveFromAnotherPath(PluginAssembly assembly) => _loadedGroups.Values.Any(
-        g => string.Equals(g.Name, assembly.Name, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(g.AssemblyPath, assembly.Path, StringComparison.OrdinalIgnoreCase));
-
     /// <summary>
     /// Disposes and unloads a plugin group that is no longer active, and deletes its copy.
     /// </summary>
-    /// <remarks>Logs a warning if the plugins remain in memory. Their copy is then kept, as they may still need it.</remarks>
-    private async Task UnloadAsync(LoadedPluginGroup? group)
+    /// <remarks>If the plugins remain in memory, their copy is kept, as they may still need it.</remarks>
+    private async Task UnloadAsync(LoadedPluginGroup group)
     {
-        if (group is null)
-            return;
-
-        (WeakReference context, _) = await PluginUnloader.DisposeAsync(group, _logger);
-        if (await PluginUnloader.WaitForUnloadAsync(context))
-        {
+        PluginUnloadResult result = await PluginUnloader.UnloadAsync(group, _logger);
+        if (result.Status == PluginUnloadStatus.Unloaded)
             PluginCopies.Delete(group.CopiedPath!);
-            return;
-        }
-
-        _isAnyStillReferenced = true;
-        _logger.LogWarning("Plugins from {Path} are still in memory; something still references them.", group.AssemblyPath);
+        else
+            _isAnyStillReferenced = true;
     }
 
     /// <summary>
@@ -183,9 +164,9 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
             if (_disposed) return;
             _disposed = true;
 
-            foreach (string path in _loadedGroups.Keys.ToList())
+            foreach (LoadedPluginGroup group in _groups.Snapshot())
             {
-                _loadedGroups.TryRemove(path, out LoadedPluginGroup? group);
+                _groups.Remove(group);
                 await UnloadAsync(group);
             }
 

@@ -145,6 +145,19 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ReloadPluginAsync_KeepsPluginOrder()
+    {
+        string first = _folder.AddGeneratedPlugin("A", "APlugin", "1.0", "A");
+        _folder.AddGeneratedPlugin("B", "BPlugin", "1.0", "B");
+        await _manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
+
+        GeneratedPlugin.Save(first, "APlugin", new Version(2, 0), ["A"]);
+        await _manager.ReloadPluginAsync(first, Ct);
+
+        Assert.Equal(["A 2.0", "B 1.0"], Names());
+    }
+
+    [Fact]
     public async Task ReloadPluginAsync_FileDeleted_UnloadsPlugins()
     {
         string path = _folder.AddDemoPlugin();

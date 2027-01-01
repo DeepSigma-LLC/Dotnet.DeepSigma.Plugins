@@ -59,8 +59,8 @@ public static class PluginServiceCollectionExtensions
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
     public static IServiceCollection AddPluginRequired(this IServiceCollection services, string pluginPath, PluginRegistrationOptions? options = null)
     {
-        if (!File.Exists(pluginPath)) throw new FileNotFoundException($"Plugin assembly not found at path: {pluginPath}");
-        return services.AddPlugin(pluginPath, options);
+        Register(services, pluginPath, SharedAssemblies.For(options?.SharedContracts), options);
+        return services;
     }
 
     /// <summary>
@@ -70,10 +70,12 @@ public static class PluginServiceCollectionExtensions
     /// application calls the manager. The manager disposes its plugins asynchronously, so the container must be disposed
     /// with <c>await using</c> or DisposeAsync; the .NET host already does this.</remarks>
     /// <param name="services">The service collection to which the manager is added.</param>
+    /// <param name="options">The options used when the manager's methods are not given their own, or null for the
+    /// defaults.</param>
     /// <returns>The service collection.</returns>
-    public static IServiceCollection AddPluginManager(this IServiceCollection services)
+    public static IServiceCollection AddPluginManager(this IServiceCollection services, PluginLoadOptions? options = null)
     {
-        services.TryAddSingleton(sp => new PluginManager(sp));
+        services.TryAddSingleton(sp => new PluginManager(sp, options));
         services.TryAddSingleton<IPluginManager>(sp => sp.GetRequiredService<PluginManager>());
         return services;
     }

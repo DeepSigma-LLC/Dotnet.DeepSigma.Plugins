@@ -1,0 +1,21 @@
+<Solution>
+  <Folder Name="/demo/">
+    <Project Path="DeepSigma.Plugins.Demo/DeepSigma.Plugins.DemoApp.csproj" />
+    <Project Path="DeepSigma.Plugins.DemoPlugin/DeepSigma.Plugins.DemoPlugin.csproj" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="DeepSigma.Plugins/Plugin-Paths.md" />
+    <File Path="docs/01-Unloading-Plugins.md" />
+    <File Path="docs/02-Hot-Reload.md" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="DeepSigma.Plugins.Abstractions/DeepSigma.Plugins.Abstractions.csproj" />
+    <Project Path="DeepSigma.Plugins/DeepSigma.Plugins.csproj" />
+  </Folder>
+  <Folder Name="/test/">
+    <Project Path="DeepSigma.Plugins.Test/DeepSigma.Plugins.Test.csproj" />
+    <Project Path="DeepSigma.Plugins.TestContracts/DeepSigma.Plugins.TestContracts.csproj" />
+    <Project Path="DeepSigma.Plugins.TestPlugin/DeepSigma.Plugins.TestPlugin.csproj" />
+  </Folder>
+</Solution>

@@ -122,7 +122,7 @@ foreach (var result in await manager.ExecuteAllAsync())
 // Hello: ok
 ```
 
-One bad plugin does not stop the others. A DLL that cannot be loaded is listed in `Failures`, and a plugin that throws while running is reported in its own result.
+Plugins run one at a time, in the order they were loaded, and one bad plugin does not stop the others. A DLL that cannot be loaded is listed in `Failures`, and a plugin that throws while running is reported in its own result.
 
 ## Plugins that do your own kind of work
 
@@ -287,6 +287,8 @@ await manager.ExecuteAllAsync();
 
 Dispose the container with `await using`, as here, because the manager disposes its plugins asynchronously. The .NET generic host and ASP.NET Core already do this.
 
+`AddPluginManager` also accepts `PluginLoadOptions`, which the manager then uses whenever you do not pass any. Classes that only load and use plugins can ask for `IPluginManager`, which also works with [hot reload](docs/02-Hot-Reload.md#using-hot-reload-only-in-development).
+
 ## Which DLLs are loaded
 
 `LoadAllAsync` and `AddPlugins` search the folder and everything beneath it for files that match the pattern, then use every class in them that implements `IPlugin`. If the folder does not exist, nothing is loaded.
@@ -331,11 +333,11 @@ Only load plugins you trust, and make sure only trusted people can write to the 
 | [DeepSigma.Plugins.Demo](DeepSigma.Plugins.Demo) | An example application, with [an example plugin](DeepSigma.Plugins.DemoPlugin) |
 | [DeepSigma.Plugins.Test](DeepSigma.Plugins.Test) | The tests, which also use the `TestPlugin` and `TestContracts` projects |
 
-You need the .NET 11 SDK. To run the demo and the tests:
+You need the .NET 11 SDK. To run the demo and the tests from the repository folder:
 
 ```powershell
 dotnet run --project DeepSigma.Plugins.Demo
-dotnet test --solution DeepSigma.Plugins/DeepSigma.Plugins.slnx
+dotnet test
 ```
 
 Licensed under the [MIT License](LICENSE).

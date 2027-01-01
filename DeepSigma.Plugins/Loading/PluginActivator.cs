@@ -1,5 +1,4 @@
 using DeepSigma.Plugins.Abstractions;
-using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DeepSigma.Plugins.Loading;

@@ -1,7 +1,7 @@
 ﻿using DeepSigma.Plugins.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace DeepSigma.Plugins.Model;
+namespace DeepSigma.Plugins.Loading;
 
 /// <summary>
 /// The plugins created from one assembly, with everything that must be cleaned up when they go.
@@ -14,7 +14,7 @@ internal sealed class LoadedPluginGroup(string name, string assemblyPath, Plugin
     private PluginLoadContext? _loadContext = loadContext;
     private int _disposed;
 
-    /// <summary>Identifies the plugins. See <see cref="Loading.PluginAssembly.Name"/>.</summary>
+    /// <summary>Identifies the plugins. See <see cref="PluginAssembly.Name"/>.</summary>
     public string Name { get; } = name;
     public string AssemblyPath { get; } = assemblyPath;
 
