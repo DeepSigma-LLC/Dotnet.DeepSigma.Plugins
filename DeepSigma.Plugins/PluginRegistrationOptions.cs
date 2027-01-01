@@ -1,6 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 
-namespace DeepSigma.Plugins.Model;
+namespace DeepSigma.Plugins;
 
 /// <summary>
 /// Options that control how plugins are registered with a dependency injection container.

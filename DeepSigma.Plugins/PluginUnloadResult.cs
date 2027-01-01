@@ -1,4 +1,4 @@
-namespace DeepSigma.Plugins.Model;
+namespace DeepSigma.Plugins;
 
 /// <summary>
 /// The outcome of unloading a plugin assembly.

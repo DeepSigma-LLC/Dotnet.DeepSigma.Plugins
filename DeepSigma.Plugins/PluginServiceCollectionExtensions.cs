@@ -1,8 +1,9 @@
 using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Loading;
-using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeepSigma.Plugins;
 
@@ -74,6 +75,26 @@ public static class PluginServiceCollectionExtensions
     {
         services.TryAddSingleton(sp => new PluginManager(sp));
         services.TryAddSingleton<IPluginManager>(sp => sp.GetRequiredService<PluginManager>());
+        return services;
+    }
+
+    /// <summary>
+    /// Registers a <see cref="PluginManagerHotReload"/> that supplies its plugins with this container's services.
+    /// </summary>
+    /// <remarks>Use this in place of <see cref="AddPluginManager"/> to rebuild and reload plugins while the application
+    /// runs. If both are added, <see cref="IPluginManager"/> is the first one. The container must be disposed
+    /// asynchronously, as for <see cref="AddPluginManager"/>.</remarks>
+    /// <param name="services">The service collection to which the manager is added.</param>
+    /// <param name="options">Supplies the shared contracts, or null for none. Hot reloaded plugins are always unloadable,
+    /// whatever this says.</param>
+    /// <returns>The service collection.</returns>
+    public static IServiceCollection AddPluginManagerHotReload(this IServiceCollection services, PluginLoadOptions? options = null)
+    {
+        services.TryAddSingleton(sp => new PluginManagerHotReload(
+            sp,
+            sp.GetService<ILogger<PluginManagerHotReload>>() ?? NullLogger<PluginManagerHotReload>.Instance,
+            options));
+        services.TryAddSingleton<IPluginManager>(sp => sp.GetRequiredService<PluginManagerHotReload>());
         return services;
     }
 

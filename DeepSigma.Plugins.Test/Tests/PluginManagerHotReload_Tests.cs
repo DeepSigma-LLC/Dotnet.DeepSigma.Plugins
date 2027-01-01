@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DeepSigma.Plugins.Abstractions;
-using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Xunit;
@@ -17,7 +16,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
 
     public PluginManagerHotReload_Tests()
     {
-        _services = _logs.CreateServices().AddSingleton<PluginManagerHotReload>().BuildServiceProvider();
+        _services = _logs.CreateServices().AddPluginManagerHotReload().BuildServiceProvider();
         _manager = _services.GetRequiredService<PluginManagerHotReload>();
     }
 
@@ -132,7 +131,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
         var switches = new HashSet<string>();
         await using ServiceProvider services = _logs.CreateServices()
             .AddTestPluginServices(events, switches)
-            .AddSingleton<PluginManagerHotReload>()
+            .AddPluginManagerHotReload()
             .BuildServiceProvider();
         var manager = services.GetRequiredService<PluginManagerHotReload>();
         string path = _folder.AddTestPlugin();

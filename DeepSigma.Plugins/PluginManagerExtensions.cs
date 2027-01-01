@@ -1,6 +1,5 @@
 using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Loading;
-using DeepSigma.Plugins.Model;
 
 namespace DeepSigma.Plugins;
 

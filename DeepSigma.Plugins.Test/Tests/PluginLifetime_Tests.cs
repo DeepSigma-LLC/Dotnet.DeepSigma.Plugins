@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using DeepSigma.Plugins.Abstractions;
-using DeepSigma.Plugins.Model;
 using DeepSigma.Plugins.TestContracts;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;

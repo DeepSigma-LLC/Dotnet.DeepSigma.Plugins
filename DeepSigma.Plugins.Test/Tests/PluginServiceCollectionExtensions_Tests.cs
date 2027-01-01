@@ -143,4 +143,15 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
 
         DemoPluginAssert.BothLoaded(services.GetPlugins<IPlugin>());
     }
+
+    [Fact]
+    public async Task AddPluginManagerHotReload_WithoutLogging_LoadsPlugins()
+    {
+        await using ServiceProvider services = new ServiceCollection().AddPluginManagerHotReload().BuildServiceProvider();
+        var manager = services.GetRequiredService<PluginManagerHotReload>();
+
+        Assert.True(await manager.ReloadPluginAsync(_folder.AddDemoPlugin(), TestContext.Current.CancellationToken));
+
+        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+    }
 }

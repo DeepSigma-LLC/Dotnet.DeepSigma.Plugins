@@ -1,4 +1,4 @@
-namespace DeepSigma.Plugins.Model;
+namespace DeepSigma.Plugins;
 
 /// <summary>
 /// Describes what happened to each plugin assembly in a load operation.

@@ -45,7 +45,7 @@ foreach (var plugin in pluginManager.GetPlugins<IExecutablePlugin>().Where(p => 
 
 //await using ServiceProvider services = new ServiceCollection()
 //    .AddLogging(builder => builder.AddConsole())
-//    .AddSingleton<PluginManagerHotReload>()
+//    .AddPluginManagerHotReload()
 //    .BuildServiceProvider();
 
 //string pluginsRoot = Path.Combine(AppContext.BaseDirectory, "plugins");

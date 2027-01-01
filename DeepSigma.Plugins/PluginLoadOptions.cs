@@ -1,4 +1,4 @@
-namespace DeepSigma.Plugins.Model;
+namespace DeepSigma.Plugins;
 
 /// <summary>
 /// Options that control how a plugin manager loads plugins.

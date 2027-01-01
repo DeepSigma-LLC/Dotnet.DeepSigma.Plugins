@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using DeepSigma.Plugins.Abstractions;
-using DeepSigma.Plugins.Model;
 using DeepSigma.Plugins.TestContracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -101,14 +100,15 @@ public sealed class PluginContracts_Tests : IAsyncLifetime
     [Fact]
     public async Task HotReload_SharedContract_ReturnsUsablePlugins()
     {
-        await using var manager = new PluginManagerHotReload(
-            _services,
-            _services.GetRequiredService<ILogger<PluginManagerHotReload>>(),
-            new PluginLoadOptions { SharedContracts = [typeof(IGreeter)] });
+        await using ServiceProvider services = CreateServices()
+            .AddPluginManagerHotReload(new PluginLoadOptions { SharedContracts = [typeof(IGreeter)] })
+            .BuildServiceProvider();
+        var manager = services.GetRequiredService<PluginManagerHotReload>();
 
         await manager.ReloadPluginAsync(_path, Ct);
 
         AssertGreets(manager);
+        Assert.Same(manager, services.GetRequiredService<IPluginManager>());
     }
 
     [Fact]
