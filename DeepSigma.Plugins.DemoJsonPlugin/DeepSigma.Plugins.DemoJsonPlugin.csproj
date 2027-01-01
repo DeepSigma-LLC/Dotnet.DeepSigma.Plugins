@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DeepSigma.Plugins.Abstractions\DeepSigma.Plugins.Abstractions.csproj" />
+    <ProjectReference Include="..\DeepSigma.Plugins.DemoContracts\DeepSigma.Plugins.DemoContracts.csproj" />
+  </ItemGroup>
+
+</Project>

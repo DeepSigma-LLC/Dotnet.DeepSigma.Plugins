@@ -195,7 +195,12 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
         Assert.True(Directory.Exists(second));
 
         await _manager.DisposeAsync();
-        Assert.False(Directory.Exists(Path.GetDirectoryName(second)));
+        // Another test run may be looking at the folder at this moment, and then deletes it instead.
+        string root = Path.GetDirectoryName(second)!;
+        for (int i = 0; Directory.Exists(root) && i < 100; i++)
+            await Task.Delay(20, Ct);
+
+        Assert.False(Directory.Exists(root));
     }
 
     [Fact]

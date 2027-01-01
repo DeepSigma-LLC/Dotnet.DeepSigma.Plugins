@@ -1,4 +1,4 @@
-[← DeepSigma.Plugins](../README.md) | [Next: Hot reload →](02-Hot-Reload.md)
+[← DeepSigma.Plugins](../README.md) | [Previous: Writing a plugin](01-Writing-a-Plugin.md) | [Next: Hot reload →](03-Hot-Reload.md)
 
 # Unloading plugins
 
@@ -20,7 +20,7 @@ Console.WriteLine(result.Status);
 // Unloaded
 ```
 
-After `Unloaded`, the file is free, so you can replace it and load the new version. To have that done for you when files change, see [Hot reload](02-Hot-Reload.md). Plugins added with `AddPlugins` cannot be unloaded, because the container holds them for as long as it exists.
+After `Unloaded`, the file is free, so you can replace it and load the new version. To have that done for you when files change, see [Hot reload](03-Hot-Reload.md). Plugins added with `AddPlugins` cannot be unloaded, because the container holds them for as long as it exists.
 
 ## Why unloading can fail
 
@@ -36,6 +36,7 @@ After `Unloaded`, the file is free, so you can replace it and load the new versi
 Common causes of `StillReferenced`:
 
 - The application still has a plugin in a variable, field or list.
+- The application still has a `Task` that a plugin returned, even if it has finished.
 - An application service holds on to something the plugin gave it, such as an event handler.
 - The plugin used `System.Text.Json` on its own types. The serializer remembers every type it has seen.
 - A package the plugin uses keeps something alive, which is common for packages with native code. A plugin that uses `Microsoft.Data.Sqlite`, for example, works but does not leave memory.

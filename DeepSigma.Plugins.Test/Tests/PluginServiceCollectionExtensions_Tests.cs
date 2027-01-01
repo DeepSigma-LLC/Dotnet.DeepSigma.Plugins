@@ -91,6 +91,19 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
     }
 
     [Fact]
+    public async Task AddPlugins_PluginWithoutId_ThrowsWhenRequested()
+    {
+        GeneratedPlugin.Save(Path.Combine(_folder.Root, "ReportPlugin.dll"), "ReportPlugin", new Version(1, 0), ["Report"], Guid.Empty);
+
+        await using ServiceProvider services = new ServiceCollection()
+            .AddPlugins(_folder.Root, PluginFolder.SearchPattern)
+            .BuildServiceProvider();
+
+        var error = Assert.Throws<InvalidOperationException>(() => services.GetPlugins<IPlugin>());
+        Assert.Contains("has no Id", error.Message);
+    }
+
+    [Fact]
     public void AddPlugins_MissingFolder_RegistersNothing()
     {
         IServiceCollection services = new ServiceCollection()

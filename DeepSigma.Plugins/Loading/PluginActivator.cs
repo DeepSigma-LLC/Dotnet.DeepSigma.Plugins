@@ -9,13 +9,22 @@ namespace DeepSigma.Plugins.Loading;
 internal static class PluginActivator
 {
     /// <summary>
-    /// Creates a plugin. Constructor arguments come from the service provider; without one, the plugin needs a
-    /// parameterless constructor.
+    /// Creates a single plugin for a dependency injection container.
     /// </summary>
-    internal static IPlugin Create(Type pluginType, IServiceProvider? services) =>
-        (IPlugin)(services is null
-            ? Activator.CreateInstance(pluginType)!
-            : ActivatorUtilities.CreateInstance(services, pluginType));
+    internal static IPlugin Create(Type pluginType, IServiceProvider services)
+    {
+        IPlugin plugin = CreateInstance(pluginType, services);
+        try
+        {
+            ThrowIfUnidentified(plugin);
+            return plugin;
+        }
+        catch
+        {
+            (plugin as IDisposable)?.Dispose(); // the container never sees it, so it would not be disposed otherwise
+            throw;
+        }
+    }
 
     /// <summary>
     /// Creates every plugin in an assembly. They share one service scope, which lives until the group is disposed.
@@ -35,7 +44,9 @@ internal static class PluginActivator
             foreach (Type type in assembly.PluginTypes)
             {
                 ct.ThrowIfCancellationRequested();
-                group.Add(Create(type, pluginServices));
+                IPlugin plugin = CreateInstance(type, pluginServices);
+                group.Add(plugin); // before the check, so that it is disposed if it fails
+                ThrowIfUnidentified(plugin);
             }
 
             return group;
@@ -53,6 +64,25 @@ internal static class PluginActivator
 
             throw;
         }
+    }
+
+    /// <summary>
+    /// Constructor arguments come from the service provider; without one, the plugin needs a parameterless constructor.
+    /// </summary>
+    private static IPlugin CreateInstance(Type pluginType, IServiceProvider? services) =>
+        (IPlugin)(services is null
+            ? Activator.CreateInstance(pluginType)!
+            : ActivatorUtilities.CreateInstance(services, pluginType));
+
+    /// <summary>Applications rely on the ID and name to list plugins and remember settings for them.</summary>
+    private static void ThrowIfUnidentified(IPlugin plugin)
+    {
+        string? missing = plugin.Id == Guid.Empty ? nameof(IPlugin.Id)
+            : string.IsNullOrWhiteSpace(plugin.Name) ? nameof(IPlugin.Name)
+            : null;
+
+        if (missing is not null)
+            throw new InvalidOperationException($"Plugin '{plugin.GetType().FullName}' has no {missing}. Set it in every constructor of the plugin.");
     }
 
     private static IServiceScope? CreateScope(PluginAssembly assembly, IServiceProvider? services)

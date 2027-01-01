@@ -1,12 +1,11 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-	<!-- Generates .deps.json and copies NuGet dependencies to output -->
-    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <RootNamespace>DeepSigma.Plugins.Demo</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,15 +15,22 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DeepSigma.Plugins\DeepSigma.Plugins.csproj" />
-    <ProjectReference Include="..\DeepSigma.Plugins.DemoPlugin\DeepSigma.Plugins.DemoPlugin.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\DeepSigma.Plugins.DemoContracts\DeepSigma.Plugins.DemoContracts.csproj" />
   </ItemGroup>
 
-  <Target Name="CopyDemoPluginToOutput" AfterTargets="Build">
+  <!-- The plugins are built with the demo but not referenced by it: it only finds them in its plugins folder. -->
+  <ItemGroup>
+    <DemoPlugin Include="DeepSigma.Plugins.DemoPlugin" Folder="SamplePlugin" />
+    <DemoPlugin Include="DeepSigma.Plugins.DemoCsvPlugin" Folder="CsvPlugin" />
+    <DemoPlugin Include="DeepSigma.Plugins.DemoJsonPlugin" Folder="JsonPlugin" />
+    <ProjectReference Include="@(DemoPlugin->'..\%(Identity)\%(Identity).csproj')" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Target Name="CopyDemoPluginsToOutput" AfterTargets="Build">
     <ItemGroup>
-      <DemoPluginFiles Include="$(MSBuildThisFileDirectory)..\DeepSigma.Plugins.DemoPlugin\bin\$(Configuration)\net11.0\**\*.*" />
+      <DemoPluginFile Include="$(MSBuildThisFileDirectory)..\%(DemoPlugin.Identity)\bin\$(Configuration)\$(TargetFramework)\**\*" Folder="%(DemoPlugin.Folder)" />
     </ItemGroup>
-    <MakeDir Directories="$(OutDir)plugins\SamplePlugin" />
-    <Copy SourceFiles="@(DemoPluginFiles)" DestinationFiles="@(DemoPluginFiles-&gt;'$(OutDir)plugins\SamplePlugin\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(DemoPluginFile)" DestinationFolder="$(OutDir)plugins\%(DemoPluginFile.Folder)\%(RecursiveDir)" SkipUnchangedFiles="true" />
   </Target>
 
 </Project>

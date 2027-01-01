@@ -162,6 +162,23 @@ public sealed class PluginManager_Tests : IDisposable
         Assert.Equal(names.Select(n => n + " 1.0"), manager.ActivePlugins.Select(p => p.Name));
     }
 
+    [Theory]
+    [InlineData("00000000-0000-0000-0000-000000000000", "Report", "has no Id")]
+    [InlineData("11111111-1111-1111-1111-111111111111", " ", "has no Name")]
+    public async Task LoadAllAsync_PluginWithoutIdOrName_IsReportedAsFailure(string id, string name, string expected)
+    {
+        string path = Path.Combine(_folder.Root, "ReportPlugin.dll");
+        GeneratedPlugin.Save(path, "ReportPlugin", new Version(1, 0), ["Report"], new Guid(id), name);
+        await using var manager = new PluginManager();
+
+        PluginLoadResult result = await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
+
+        Assert.Empty(manager.ActivePlugins);
+        string message = Assert.Single(result.Failures).Exception.Message;
+        Assert.Contains("Generated.Report", message);
+        Assert.Contains(expected, message);
+    }
+
     [Fact]
     public async Task LoadAsync_MissingFile_ThrowsFileNotFound()
     {

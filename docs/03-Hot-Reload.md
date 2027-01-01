@@ -1,4 +1,4 @@
-[← DeepSigma.Plugins](../README.md) | [Previous: Unloading plugins](01-Unloading-Plugins.md)
+[← DeepSigma.Plugins](../README.md) | [Previous: Unloading plugins](02-Unloading-Plugins.md)
 
 # Hot reload
 
@@ -40,6 +40,8 @@ Console.ReadLine();
 | Delete a plugin's DLL or folder, or move it away | Removes it |
 | Add a newer version in another folder | Switches to it, and back to the older one if the newer is deleted |
 | Add a version that cannot be loaded | Reports the failure, and keeps the version that works |
+
+To see it work, run `dotnet run --project DeepSigma.Plugins.Demo -- watch` from the repository folder, and follow what it suggests. The code is in [WatchDemo.cs](../DeepSigma.Plugins.Demo/WatchDemo.cs).
 
 Changes are picked up about half a second after the last file is written, so that a build or a copy counts as one change. Give each plugin its own folder inside the watched one: a DLL placed directly in the watched folder is reloaded when anything in there changes.
 
@@ -113,4 +115,4 @@ The new version is loaded before the old one is removed. If it cannot be loaded,
 
 - **Both versions exist for a moment.** A plugin that takes something exclusive in its constructor, such as a network port, will fail to reload because the old version still has it. Take it when the plugin runs instead.
 - **Files written next to the plugin's DLL are lost**, because they go into the temporary copy.
-- **The old version must be able to unload.** If something still refers to it, it stays in memory after each reload, and a warning is logged. See [why unloading can fail](01-Unloading-Plugins.md#why-unloading-can-fail). The [limits with dependency injection](01-Unloading-Plugins.md#limits-with-dependency-injection) apply here too.
+- **The old version must be able to unload.** If something still refers to it, it stays in memory after each reload, and a warning is logged. See [why unloading can fail](02-Unloading-Plugins.md#why-unloading-can-fail). The [limits with dependency injection](02-Unloading-Plugins.md#limits-with-dependency-injection) apply here too.

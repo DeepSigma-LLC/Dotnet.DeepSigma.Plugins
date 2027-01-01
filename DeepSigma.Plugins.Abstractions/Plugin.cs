@@ -3,17 +3,18 @@ namespace DeepSigma.Plugins.Abstractions;
 /// <summary>
 /// A base class for plugins that holds the plugin's details. Set them in the constructor.
 /// </summary>
+/// <remarks>A plugin without an <see cref="Id"/> and a <see cref="Name"/> is not loaded.</remarks>
 public abstract class Plugin : IPlugin
 {
     /// <inheritdoc/>
-    public required Guid Id { get; init; }
+    public Guid Id { get; init; }
 
     /// <inheritdoc/>
-    public required string Name { get; init; }
+    public string Name { get; init; } = "";
 
     /// <inheritdoc/>
-    public required string Description { get; init; }
+    public string Description { get; init; } = "";
 
     /// <inheritdoc/>
-    public required string Author { get; init; }
+    public string Author { get; init; } = "";
 }

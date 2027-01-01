@@ -9,11 +9,11 @@ public interface IPlugin
 {
     /// <summary>
     /// Identifies the plugin. It must be the same every time the plugin is created, so use a fixed value and not
-    /// <see cref="Guid.NewGuid"/>.
+    /// <see cref="Guid.NewGuid"/>. A plugin with an empty ID is not loaded.
     /// </summary>
     Guid Id { get; }
 
-    /// <summary>The plugin's display name.</summary>
+    /// <summary>The plugin's display name. A plugin without one is not loaded.</summary>
     string Name { get; }
 
     /// <summary>What the plugin does.</summary>
