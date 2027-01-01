@@ -84,17 +84,20 @@ public static class PluginServiceCollectionExtensions
         if (assembly.PluginTypes.Count == 0 || IsRegistered(services, assembly.Name))
             return;
 
+        options ??= new PluginRegistrationOptions();
         foreach (Type type in assembly.PluginTypes)
         {
-            Func<IServiceProvider, object> create = new PluginRegistration(assembly.Name, type).Create;
-            services.AddTransient(typeof(IPlugin), create);
-
             // Lets the application ask for its own contract, such as IEnumerable<IExporter>.
-            foreach (Type contract in (options?.SharedContracts ?? []).Distinct())
-            {
-                if (contract != typeof(IPlugin) && contract.IsAssignableFrom(type))
-                    services.AddTransient(contract, create);
-            }
+            List<Type> contracts = [.. options.SharedContracts.Distinct().Where(c => c != typeof(IPlugin) && c.IsAssignableFrom(type))];
+
+            // The container keeps a separate object for each service type, so a plugin with several needs a shared one.
+            bool isShared = contracts.Count > 0 && options.Lifetime != ServiceLifetime.Transient;
+            var registration = new PluginRegistration(assembly.Name, type, isShared);
+            if (isShared)
+                services.Add(ServiceDescriptor.DescribeKeyed(typeof(SharedPlugin), registration, registration.CreateShared, options.Lifetime));
+
+            foreach (Type serviceType in contracts.Prepend(typeof(IPlugin)))
+                services.Add(ServiceDescriptor.Describe(serviceType, registration.Get, options.Lifetime));
         }
     }
 
@@ -104,11 +107,19 @@ public static class PluginServiceCollectionExtensions
             && d.ImplementationFactory?.Target is PluginRegistration registration
             && string.Equals(registration.AssemblyName, assemblyName, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Creates a registered plugin, and lets later calls recognize plugins that are already registered.</summary>
-    private sealed class PluginRegistration(string assemblyName, Type pluginType)
+    /// <summary>Supplies a registered plugin, and lets later calls recognize plugins that are already registered.</summary>
+    private sealed class PluginRegistration(string assemblyName, Type pluginType, bool isShared)
     {
         internal string AssemblyName { get; } = assemblyName;
 
-        internal object Create(IServiceProvider services) => PluginActivator.Create(pluginType, services);
+        internal object Get(IServiceProvider services) => isShared
+            ? services.GetRequiredKeyedService<SharedPlugin>(this).Plugin
+            : PluginActivator.Create(pluginType, services);
+
+        internal object CreateShared(IServiceProvider services, object? key) =>
+            new SharedPlugin(PluginActivator.Create(pluginType, services));
     }
+
+    /// <summary>Holds the one plugin returned for several service types. Not disposable, so it adds no extra disposal.</summary>
+    private sealed record SharedPlugin(IPlugin Plugin);
 }

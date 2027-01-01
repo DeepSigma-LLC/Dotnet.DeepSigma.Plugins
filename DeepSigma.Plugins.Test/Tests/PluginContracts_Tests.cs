@@ -69,7 +69,11 @@ public sealed class PluginContracts_Tests : IAsyncLifetime
     [Fact]
     public async Task AddPlugins_SharedContract_CanBeRequestedOrInjected()
     {
-        var options = new PluginRegistrationOptions { SharedContracts = [typeof(IGreeter), typeof(IPlugin)] };
+        var options = new PluginRegistrationOptions
+        {
+            SharedContracts = [typeof(IGreeter), typeof(IPlugin)],
+            Lifetime = ServiceLifetime.Scoped
+        };
         await using ServiceProvider services = CreateServices()
             .AddPlugins(_folder.Root, PluginFolder.SearchPattern, options)
             .AddTransient<Reception>()

@@ -37,14 +37,14 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
     }
 
     [Fact]
-    public void AddPlugins_RegistersPluginsAsTransient()
+    public void AddPlugins_ByDefault_RegistersPluginsAsSingletons()
     {
         _folder.AddDemoPlugin();
 
         IServiceCollection services = new ServiceCollection().AddPlugins(_folder.Root, PluginFolder.SearchPattern);
 
         Assert.Equal(2, services.Count);
-        Assert.All(services, d => Assert.Equal(ServiceLifetime.Transient, d.Lifetime));
+        Assert.All(services, d => Assert.Equal(ServiceLifetime.Singleton, d.Lifetime));
     }
 
     [Fact]
