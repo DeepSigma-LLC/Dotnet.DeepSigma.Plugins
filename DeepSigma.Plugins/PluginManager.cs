@@ -57,6 +57,7 @@ public sealed class PluginManager(IServiceProvider? serviceProvider = null) : IP
         // Opening assemblies and running plugin constructors is blocking work, so keep it off the caller's thread.
         return Task.Run(async () =>
         {
+            SharedAssemblies shared = SharedAssemblies.For(options?.SharedContracts);
             List<string> loaded = [];
             List<string> duplicates = [];
             List<PluginLoadFailure> failures = [];
@@ -66,7 +67,7 @@ public sealed class PluginManager(IServiceProvider? serviceProvider = null) : IP
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    bool added = await LoadCoreAsync(path, options, ct);
+                    bool added = await LoadCoreAsync(path, options, shared, ct);
                     (added ? loaded : duplicates).Add(Path.GetFullPath(path));
                 }
                 catch (Exception ex) when (!_disposed && (ex is not OperationCanceledException || !ct.IsCancellationRequested))
@@ -88,7 +89,7 @@ public sealed class PluginManager(IServiceProvider? serviceProvider = null) : IP
     /// <param name="options">Options for the loaded plugins, or null for the defaults.</param>
     /// <returns>True if the plugins were loaded; false if the same plugins were already loaded.</returns>
     public bool Load(string pluginPath, PluginLoadOptions? options = null) =>
-        Task.Run(() => LoadCoreAsync(pluginPath, options, CancellationToken.None)).GetAwaiter().GetResult();
+        Task.Run(() => LoadCoreAsync(pluginPath, options, SharedAssemblies.For(options?.SharedContracts), CancellationToken.None)).GetAwaiter().GetResult();
 
     /// <summary>
     /// Disposes the plugins loaded from an assembly and unloads it, if it was loaded as unloadable.
@@ -134,11 +135,11 @@ public sealed class PluginManager(IServiceProvider? serviceProvider = null) : IP
         }
     }
 
-    private async Task<bool> LoadCoreAsync(string path, PluginLoadOptions? options, CancellationToken ct)
+    private async Task<bool> LoadCoreAsync(string path, PluginLoadOptions? options, SharedAssemblies shared, CancellationToken ct)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        PluginAssembly assembly = PluginAssembly.Open(path, options?.IsUnloadable ?? false);
+        PluginAssembly assembly = PluginAssembly.Open(path, options?.IsUnloadable ?? false, shared);
 
         // Checked before creating instances, so a duplicate's constructors never run.
         if (assembly.PluginTypes.Count > 0 && _plugins.ContainsKey(assembly.Name))

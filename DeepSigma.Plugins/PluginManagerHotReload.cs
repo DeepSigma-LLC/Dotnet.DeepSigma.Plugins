@@ -12,12 +12,17 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     private readonly ILogger<PluginManagerHotReload> _logger;
     private readonly ConcurrentDictionary<string, LoadedPluginGroup> _loadedGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly SemaphoreSlim _reloadLock = new(1, 1);
+    private readonly SharedAssemblies _shared;
     private bool _disposed;
 
-    public PluginManagerHotReload(IServiceProvider serviceProvider, ILogger<PluginManagerHotReload> logger)
+    /// <param name="serviceProvider">Supplies constructor arguments for plugins.</param>
+    /// <param name="logger">Receives load and unload messages.</param>
+    /// <param name="options">Supplies the shared contracts. Hot reloaded plugins are always unloadable, whatever this says.</param>
+    public PluginManagerHotReload(IServiceProvider serviceProvider, ILogger<PluginManagerHotReload> logger, PluginLoadOptions? options = null)
     {
         _serviceProvider = serviceProvider;
         _logger = logger;
+        _shared = SharedAssemblies.For(options?.SharedContracts);
     }
 
     /// <inheritdoc/>
@@ -106,7 +111,7 @@ public sealed class PluginManagerHotReload : IPluginManager, IAsyncDisposable
     /// <returns>The loaded plugin group, or null if it is a duplicate.</returns>
     private async Task<LoadedPluginGroup?> LoadGroupAsync(string fullPath)
     {
-        PluginAssembly assembly = PluginAssembly.Open(fullPath, isUnloadable: true);
+        PluginAssembly assembly = PluginAssembly.Open(fullPath, isUnloadable: true, _shared);
 
         if (assembly.PluginTypes.Count > 0
             && _loadedGroups.Values.Any(g => string.Equals(g.Name, assembly.Name, StringComparison.OrdinalIgnoreCase)))

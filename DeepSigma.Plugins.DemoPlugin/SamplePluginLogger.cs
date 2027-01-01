@@ -19,14 +19,15 @@ public class SamplePluginLogger : Plugin
     public SamplePluginLogger(ILogger<SamplePluginLogger>? logger = null)
     {
         _logger = logger;
-        Id = Guid.NewGuid();
+        Id = new Guid("c2a4f6d8-7e13-4b69-8f20-1d3e5a7b9c22");
         Name = "Sample Plugin Logger";
         Description = "This is another example plugin for demonstration purposes.";
         Author = "DeepSigma LLC";
     }
 
-    protected override void OnExecute()
+    public override Task ExecuteAsync(CancellationToken ct = default)
     {
         _logger?.LogInformation("Wow!!! Executing the Sample Plugin 2...");
+        return Task.CompletedTask;
     }
 }

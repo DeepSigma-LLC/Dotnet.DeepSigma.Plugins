@@ -1,3 +1,4 @@
+using DeepSigma.Plugins.Abstraction;
 using DeepSigma.Plugins.Model;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -52,12 +53,12 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     {
         string path = _folder.AddDemoPlugin();
         await _manager.ReloadPluginAsync(path, Ct);
-        List<Guid> before = [.. _manager.ActivePlugins.Select(p => p.Id)];
+        IReadOnlyList<IPlugin> before = _manager.ActivePlugins;
 
         await _manager.ReloadPluginAsync(path, Ct);
 
         DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
-        Assert.Empty(before.Intersect(_manager.ActivePlugins.Select(p => p.Id)));
+        Assert.Empty(before.Intersect(_manager.ActivePlugins));
     }
 
     [Fact]

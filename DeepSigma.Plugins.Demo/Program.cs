@@ -13,7 +13,10 @@ Console.WriteLine("Starting app...");
 PluginManager pluginManager = new(); // ServiceProvider is optional, but allows for dependency injection in plugins
 string path = Path.Combine(AppContext.BaseDirectory, "plugins");
 await pluginManager.LoadAllAsync(path, "*Plugin.dll");
-pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEach(p => p.Execute());
+foreach (var plugin in pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")))
+{
+    await plugin.ExecuteAsync();
+}
 
 ///////////////////////////////////
 /// Standard plugin loading example with dependency injection using extension method AddPlugins
@@ -33,7 +36,7 @@ pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEa
 
 //foreach (IPlugin plugin in plugins)
 //{
-//    plugin.Execute();
+//    await plugin.ExecuteAsync();
 //}
 
 //////////////////////////////
@@ -53,7 +56,7 @@ pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEa
 
 //foreach (IPlugin plugin in manager.ActivePlugins)
 //{
-//    plugin.Execute();
+//    await plugin.ExecuteAsync();
 //}
 
 //// 2. Watch all subfolders for individual plugin rebuilds
@@ -71,7 +74,7 @@ pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEa
 
 //    foreach (IPlugin plugin in manager.ActivePlugins)
 //    {
-//        plugin.Execute();
+//        await plugin.ExecuteAsync();
 //    }
 //};
 

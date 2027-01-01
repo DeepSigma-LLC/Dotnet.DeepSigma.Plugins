@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DeepSigma.Plugins\DeepSigma.Plugins.csproj" />
+    <!-- Copied to the output on purpose: a plugin that ships its own copy of a contract must still work. -->
+    <ProjectReference Include="..\DeepSigma.Plugins.TestContracts\DeepSigma.Plugins.TestContracts.csproj" />
   </ItemGroup>
 
 </Project>

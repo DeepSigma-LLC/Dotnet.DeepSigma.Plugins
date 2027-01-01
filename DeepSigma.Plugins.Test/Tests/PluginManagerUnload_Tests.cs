@@ -24,10 +24,7 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
     public PluginManagerUnload_Tests()
     {
         _services = _logs.CreateServices()
-            .AddSingleton(_events)
-            .AddSingleton<IReadOnlySet<string>>(_switches)
-            .AddScoped<Stream>(_ => new MemoryStream())
-            .AddKeyedSingleton("greeting", "Hello")
+            .AddTestPluginServices(_events, _switches)
             .AddPluginManager()
             .BuildServiceProvider(validateScopes: true);
         _manager = _services.GetRequiredService<PluginManager>();
@@ -187,8 +184,8 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void ExecuteTestPlugins()
     {
-        Assert.Equal(2, _manager.ActivePlugins.Count);
-        Assert.All(_manager.ActivePlugins, p => Assert.Null(p.Execute()));
+        Assert.Equal(3, _manager.ActivePlugins.Count);
+        Assert.All(_manager.ActivePlugins, p => Assert.True(p.ExecuteAsync().IsCompletedSuccessfully));
         Assert.Contains(_manager.ActivePlugins, p => p.Description == "Hello");
     }
 

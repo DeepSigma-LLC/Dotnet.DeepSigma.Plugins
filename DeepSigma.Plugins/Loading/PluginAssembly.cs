@@ -47,10 +47,10 @@ internal sealed class PluginAssembly
     /// <summary>
     /// Opens the assembly at an absolute or relative path and finds its plugin types.
     /// </summary>
-    internal static PluginAssembly Open(string path, bool isUnloadable)
+    internal static PluginAssembly Open(string path, bool isUnloadable, SharedAssemblies shared)
     {
         string fullPath = System.IO.Path.GetFullPath(path); // LoadFromAssemblyPath requires an absolute path
-        var loadContext = new PluginLoadContext(fullPath, isUnloadable);
+        var loadContext = new PluginLoadContext(fullPath, isUnloadable, shared);
 
         try
         {

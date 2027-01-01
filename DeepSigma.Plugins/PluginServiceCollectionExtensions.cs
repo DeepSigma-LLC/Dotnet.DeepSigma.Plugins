@@ -21,11 +21,14 @@ public static class PluginServiceCollectionExtensions
     /// <param name="services">The service collection to which plugins are added.</param>
     /// <param name="pluginsRootPath">The root directory containing plugin assemblies.</param>
     /// <param name="searchPattern">The search pattern used to identify plugin assembly files. Example: "*Plugin.dll"</param>
+    /// <param name="sharedContracts">The application's own interfaces or base classes that plugins implement. See
+    /// <see cref="Model.PluginLoadOptions.SharedContracts"/>.</param>
     /// <returns>The service collection.</returns>
-    public static IServiceCollection AddPlugins(this IServiceCollection services, string pluginsRootPath, string searchPattern)
+    public static IServiceCollection AddPlugins(this IServiceCollection services, string pluginsRootPath, string searchPattern, params Type[] sharedContracts)
     {
+        SharedAssemblies shared = SharedAssemblies.For(sharedContracts);
         foreach (string pluginPath in PluginAssembly.FindPaths(pluginsRootPath, searchPattern))
-            Register(services, pluginPath);
+            Register(services, pluginPath, shared);
 
         return services;
     }
@@ -35,11 +38,13 @@ public static class PluginServiceCollectionExtensions
     /// </summary>
     /// <param name="services">The service collection to which plugins are added.</param>
     /// <param name="pluginPath">The absolute or relative path of the plugin assembly.</param>
+    /// <param name="sharedContracts">The application's own interfaces or base classes that plugins implement. See
+    /// <see cref="Model.PluginLoadOptions.SharedContracts"/>.</param>
     /// <returns>The service collection, unchanged if the file does not exist.</returns>
-    public static IServiceCollection AddPlugin(this IServiceCollection services, string pluginPath)
+    public static IServiceCollection AddPlugin(this IServiceCollection services, string pluginPath, params Type[] sharedContracts)
     {
         if (File.Exists(pluginPath))
-            Register(services, pluginPath);
+            Register(services, pluginPath, SharedAssemblies.For(sharedContracts));
 
         return services;
     }
@@ -49,12 +54,14 @@ public static class PluginServiceCollectionExtensions
     /// </summary>
     /// <param name="services">The service collection to which plugins are added.</param>
     /// <param name="pluginPath">The absolute or relative path of the plugin assembly.</param>
+    /// <param name="sharedContracts">The application's own interfaces or base classes that plugins implement. See
+    /// <see cref="Model.PluginLoadOptions.SharedContracts"/>.</param>
     /// <returns>The service collection.</returns>
     /// <exception cref="FileNotFoundException">The file does not exist.</exception>
-    public static IServiceCollection AddPluginRequired(this IServiceCollection services, string pluginPath)
+    public static IServiceCollection AddPluginRequired(this IServiceCollection services, string pluginPath, params Type[] sharedContracts)
     {
         if (!File.Exists(pluginPath)) throw new FileNotFoundException($"Plugin assembly not found at path: {pluginPath}");
-        return services.AddPlugin(pluginPath);
+        return services.AddPlugin(pluginPath, sharedContracts);
     }
 
     /// <summary>
@@ -72,9 +79,9 @@ public static class PluginServiceCollectionExtensions
         return services;
     }
 
-    private static void Register(IServiceCollection services, string pluginPath)
+    private static void Register(IServiceCollection services, string pluginPath, SharedAssemblies shared)
     {
-        PluginAssembly assembly = PluginAssembly.Open(pluginPath, isUnloadable: false);
+        PluginAssembly assembly = PluginAssembly.Open(pluginPath, isUnloadable: false, shared);
 
         if (assembly.PluginTypes.Count == 0 || IsRegistered(services, assembly.Name))
             return;

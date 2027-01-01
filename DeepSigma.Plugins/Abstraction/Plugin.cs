@@ -1,23 +1,22 @@
-﻿namespace DeepSigma.Plugins.Abstraction;
+namespace DeepSigma.Plugins.Abstraction;
 
+/// <summary>
+/// A base class for plugins that holds the plugin's details. Set them in the constructor.
+/// </summary>
 public abstract class Plugin : IPlugin
 {
-    public Guid Id { get; init; }
-    public required string Name { get; init; }
-    public required string Description { get; init; }
-    public required string Author { get; init; }
-    public Exception? Execute()
-    {
-        try
-        {
-            OnExecute();
-            return null;
-        }
-        catch (Exception ex)
-        {
-            return ex;
-        }
-    }
+    /// <inheritdoc/>
+    public required Guid Id { get; init; }
 
-    protected abstract void OnExecute();
+    /// <inheritdoc/>
+    public required string Name { get; init; }
+
+    /// <inheritdoc/>
+    public required string Description { get; init; }
+
+    /// <inheritdoc/>
+    public required string Author { get; init; }
+
+    /// <inheritdoc/>
+    public abstract Task ExecuteAsync(CancellationToken ct = default);
 }

@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\DeepSigma.Plugins\DeepSigma.Plugins.csproj" />
+    <ProjectReference Include="..\DeepSigma.Plugins.TestContracts\DeepSigma.Plugins.TestContracts.csproj" />
     <!-- Built first but not referenced: the tests must load them from disk like real plugins. -->
     <ProjectReference Include="..\DeepSigma.Plugins.DemoPlugin\DeepSigma.Plugins.DemoPlugin.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\DeepSigma.Plugins.TestPlugin\DeepSigma.Plugins.TestPlugin.csproj" ReferenceOutputAssembly="false" />

@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using DeepSigma.Plugins.Abstraction;
+using DeepSigma.Plugins.TestContracts;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -32,7 +33,7 @@ public sealed class ServicesPlugin : Plugin, IAsyncDisposable
         IOptions<TestPluginOptions> options,
         ILogger<ServicesPlugin> logger)
     {
-        Id = Guid.NewGuid();
+        Id = new Guid("11111111-1111-1111-1111-111111111111");
         Name = "Services Plugin";
         Description = greeting;
         Author = "DeepSigma LLC";
@@ -44,14 +45,19 @@ public sealed class ServicesPlugin : Plugin, IAsyncDisposable
         _events.Enqueue($"stream open: {scopedStream.CanRead}");
     }
 
-    protected override void OnExecute()
+    public override Task ExecuteAsync(CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
+        if (_switches.Contains("ThrowInExecute"))
+            throw new InvalidOperationException("Execute failed on purpose.");
+
         _logger.LogInformation("Options value is {Value}", _options.Value.Value);
 
         using IServiceScope scope = _services.CreateScope();
         scope.ServiceProvider.GetRequiredService<ILogger<TestPluginOptions>>().LogInformation("Logged from a plugin scope");
         bool isNewStream = scope.ServiceProvider.GetRequiredService<Stream>() != _services.GetRequiredService<Stream>();
         _events.Enqueue($"scope has its own stream: {isNewStream}");
+        return Task.CompletedTask;
     }
 
     public ValueTask DisposeAsync()
@@ -71,13 +77,27 @@ public sealed class FailingPlugin : Plugin
         if (switches.Contains("ThrowInConstructor"))
             throw new InvalidOperationException("Constructor failed on purpose.");
 
-        Id = Guid.NewGuid();
+        Id = new Guid("22222222-2222-2222-2222-222222222222");
         Name = "Failing Plugin";
         Description = "Fails when the test asks it to.";
         Author = "DeepSigma LLC";
     }
 
-    protected override void OnExecute()
+    public override Task ExecuteAsync(CancellationToken ct = default) => Task.CompletedTask;
+}
+
+/// <summary>Implements a contract defined outside the plugin framework, as an application's own plugins would.</summary>
+public sealed class GreeterPlugin : Plugin, IGreeter
+{
+    public GreeterPlugin()
     {
+        Id = new Guid("33333333-3333-3333-3333-333333333333");
+        Name = "Greeter Plugin";
+        Description = "Greets people.";
+        Author = "DeepSigma LLC";
     }
+
+    public string Greet(string name) => $"Hello, {name}";
+
+    public override Task ExecuteAsync(CancellationToken ct = default) => Task.CompletedTask;
 }
