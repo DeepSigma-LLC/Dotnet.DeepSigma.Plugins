@@ -100,8 +100,7 @@ public sealed class PluginVersions_Tests : IDisposable
     public async Task HotReload_TwoVersionsInFolder_KeepsNewest()
     {
         (string v1, _) = AddTwoVersions();
-        await using ServiceProvider services = new ServiceCollection().AddLogging().BuildServiceProvider();
-        await using var manager = new PluginManagerHotReload(services, services.GetRequiredService<ILogger<PluginManagerHotReload>>());
+        await using var manager = new PluginManagerHotReload();
 
         PluginLoadResult result = await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
 

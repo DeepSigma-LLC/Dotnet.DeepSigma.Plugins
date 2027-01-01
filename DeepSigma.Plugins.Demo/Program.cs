@@ -51,43 +51,17 @@ foreach (var plugin in pluginManager.GetPlugins<IExecutablePlugin>().Where(p => 
 //string pluginsRoot = Path.Combine(AppContext.BaseDirectory, "plugins");
 //var manager = services.GetRequiredService<PluginManagerHotReload>();
 
-//// 1. Initial load of all plugins
-//await manager.LoadAllAsync(pluginsRoot, "*Plugin.dll");
-
-//// ExecuteAllAsync does not leave a variable holding a plugin, which would keep the old version in memory after a reload.
-//await manager.ExecuteAllAsync();
-
-//// 2. Watch all subfolders for individual plugin rebuilds
-//using var watcher = new FileSystemWatcher(pluginsRoot, "*Plugin.dll")
+//// Loads the plugins, then adds, reloads and removes them as the folder changes. This is called after each change.
+//await using PluginFolderWatcher watcher = await manager.WatchAsync(pluginsRoot, "*Plugin.dll", async change =>
 //{
-//    IncludeSubdirectories = true,
-//    NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName,
-//    EnableRaisingEvents = true
-//};
+//    foreach (string removed in change.RemovedPaths)
+//        Console.WriteLine($"Removed {Path.GetFileName(removed)}");
 
-//// One build raises several events for a file, so reload only once they stop.
-//Dictionary<string, CancellationTokenSource> pending = [];
-//watcher.Changed += async (_, e) =>
-//{
-//    if (pending.TryGetValue(e.FullPath, out CancellationTokenSource? earlier))
-//        earlier.Cancel();
+//    foreach (PluginLoadFailure failure in change.Failures)
+//        Console.WriteLine($"Could not load {Path.GetFileName(failure.Path)}: {failure.Exception.Message}");
 
-//    CancellationTokenSource current = pending[e.FullPath] = new();
-//    try
-//    {
-//        await Task.Delay(500, current.Token);
-//        await manager.ReloadPluginAsync(e.FullPath);
-//        await manager.ExecuteAllAsync();
-//    }
-//    catch (OperationCanceledException)
-//    {
-//        // A newer event replaced this one.
-//    }
-//    catch (Exception ex)
-//    {
-//        Console.WriteLine($"Reload failed, so the previous version is still active: {ex.Message}");
-//    }
-//};
+//    await manager.ExecuteAllAsync();
+//});
 
 //Console.WriteLine("PluginManager running. Press Enter to exit.");
 //Console.ReadLine();

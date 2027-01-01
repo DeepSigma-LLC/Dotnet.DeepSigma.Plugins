@@ -2,8 +2,6 @@ using DeepSigma.Plugins.Abstractions;
 using DeepSigma.Plugins.Loading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DeepSigma.Plugins;
 
@@ -92,10 +90,7 @@ public static class PluginServiceCollectionExtensions
     /// <returns>The service collection.</returns>
     public static IServiceCollection AddPluginManagerHotReload(this IServiceCollection services, PluginLoadOptions? options = null)
     {
-        services.TryAddSingleton(sp => new PluginManagerHotReload(
-            sp,
-            sp.GetService<ILogger<PluginManagerHotReload>>() ?? NullLogger<PluginManagerHotReload>.Instance,
-            options));
+        services.TryAddSingleton(sp => new PluginManagerHotReload(sp, options));
         services.TryAddSingleton<IPluginManager>(sp => sp.GetRequiredService<PluginManagerHotReload>());
         return services;
     }

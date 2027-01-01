@@ -42,6 +42,18 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task LoadAllAsync_WithoutServiceProvider_LoadsAndReloadsPlugins()
+    {
+        string path = _folder.AddDemoPlugin();
+        await using var manager = new PluginManagerHotReload();
+
+        await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
+        Assert.True(await manager.ReloadPluginAsync(path, Ct));
+
+        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+    }
+
+    [Fact]
     public async Task LoadAllAsync_MissingFolder_LoadsNothing()
     {
         await _manager.LoadAllAsync(Path.Combine(_folder.Root, "Missing"), PluginFolder.SearchPattern, Ct);
@@ -101,7 +113,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     {
         string path = _folder.AddDemoPlugin();
         await using var manager = new PluginManagerHotReload(
-            new EmptyServiceProvider(), _services.GetRequiredService<ILogger<PluginManagerHotReload>>());
+            new LoggerOnlyServiceProvider(_services.GetRequiredService<ILogger<PluginManagerHotReload>>()));
 
         await manager.ReloadPluginAsync(path, Ct);
         await manager.ReloadPluginAsync(path, Ct);
@@ -280,8 +292,8 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     [MethodImpl(MethodImplOptions.NoInlining)]
     private string CopiedFolder() => Path.GetDirectoryName(_manager.ActivePlugins[0].GetType().Assembly.Location)!;
 
-    private sealed class EmptyServiceProvider : IServiceProvider
+    private sealed class LoggerOnlyServiceProvider(ILogger<PluginManagerHotReload> logger) : IServiceProvider
     {
-        public object? GetService(Type serviceType) => null;
+        public object? GetService(Type serviceType) => serviceType == typeof(ILogger<PluginManagerHotReload>) ? logger : null;
     }
 }

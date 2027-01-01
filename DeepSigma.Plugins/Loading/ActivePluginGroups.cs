@@ -35,11 +35,15 @@ internal sealed class ActivePluginGroups
         }
     }
 
-    /// <summary>Puts a new version of a group in the place of the old one, so that the order does not change.</summary>
-    internal void Replace(LoadedPluginGroup oldGroup, LoadedPluginGroup newGroup)
+    /// <summary>Adds a group in the place of those it replaces, so that the order does not change.</summary>
+    internal void Replace(IReadOnlyList<LoadedPluginGroup> replaced, LoadedPluginGroup group)
     {
         lock (_lock)
-            _groups[_groups.IndexOf(oldGroup)] = newGroup;
+        {
+            int index = replaced.Count > 0 ? _groups.IndexOf(replaced[0]) : _groups.Count;
+            _groups.Insert(index, group);
+            _groups.RemoveAll(replaced.Contains);
+        }
     }
 
     /// <summary>Removes a group. Returns false if another thread already did.</summary>

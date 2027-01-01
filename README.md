@@ -188,6 +188,8 @@ It has a catch. The plugin's folder contains its own copy of `MyApp.Contracts.dl
 
 Listing a contract in `SharedContracts` makes plugins use the application's copy, along with anything that contract's DLL depends on. If you forget, `GetPlugins<T>()` throws an error that says what to add.
 
+The same applies to anything else the application and a plugin pass between them. If a plugin's constructor asks for an application service whose type comes from a NuGet package, such as Newtonsoft.Json's `JsonSerializerSettings`, list that type too. This is not needed for types that are part of .NET, such as `ILogger<T>`.
+
 ## Choosing how to load plugins
 
 | You want | Use | Who owns the plugins |
@@ -223,7 +225,7 @@ public class GreetingJob : Plugin, IExecutablePlugin
 }
 ```
 
-Without DI, a plugin needs a constructor with no parameters, so this one could not be loaded by `new PluginManager()`.
+Without DI, a plugin needs a constructor with no parameters, so this one could not be loaded by `new PluginManager()`. A plugin can have both kinds of constructor: DI uses the one with the most parameters it can supply.
 
 ### `AddPlugins`: inject plugins into your classes
 
@@ -306,7 +308,7 @@ A manager lists the DLLs it skipped in the result's `DuplicatePaths`. Versions c
 By default, plugins stay loaded until the application closes. You only need these pages if that is not enough:
 
 - [Unloading plugins](docs/01-Unloading-Plugins.md): remove or replace a plugin while the application runs, and why that sometimes fails.
-- [Hot reload](docs/02-Hot-Reload.md): rebuild a plugin and see the change without restarting the application.
+- [Hot reload](docs/02-Hot-Reload.md): add, update and remove plugins by changing the files in a folder, without restarting the application.
 
 ## Security
 

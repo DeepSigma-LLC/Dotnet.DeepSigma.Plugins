@@ -37,21 +37,29 @@ internal sealed class PluginAssembly
     /// </summary>
     /// <remarks>Assemblies are in path order, except that versions of the same assembly are together with the newest
     /// first. Loading them in this order and skipping duplicates therefore keeps the newest.</remarks>
-    internal static IReadOnlyList<string> FindPaths(string pluginsRootPath, string searchPattern)
+    internal static IReadOnlyList<string> FindPaths(string pluginsRootPath, string searchPattern) =>
+        [.. FindVersions(pluginsRootPath, searchPattern).SelectMany(versions => versions)];
+
+    /// <summary>
+    /// Finds plugin assemblies beneath a folder, grouped into versions of the same assembly with the newest first.
+    /// </summary>
+    /// <param name="pluginsRootPath">The folder to search.</param>
+    /// <param name="searchPattern">The search pattern used to identify plugin assembly files.</param>
+    /// <param name="getFallbackIdentity">Identifies a file that cannot be read, if possible.</param>
+    internal static IReadOnlyList<IReadOnlyList<string>> FindVersions(string pluginsRootPath, string searchPattern, Func<string, AssemblyName?>? getFallbackIdentity = null)
     {
         if (!Directory.Exists(pluginsRootPath))
             return [];
 
         return [.. Directory.GetFiles(pluginsRootPath, searchPattern, SearchOption.AllDirectories)
             .Order(StringComparer.OrdinalIgnoreCase)
-            .Select(path => (Path: path, Identity: ReadIdentity(path)))
+            .Select(path => (Path: path, Identity: ReadIdentity(path) ?? getFallbackIdentity?.Invoke(path)))
             .GroupBy(file => file.Identity?.Name ?? file.Path, StringComparer.OrdinalIgnoreCase)
-            .SelectMany(versions => versions.OrderByDescending(file => file.Identity?.Version))
-            .Select(file => file.Path)];
+            .Select(versions => versions.OrderByDescending(file => file.Identity?.Version).Select(file => file.Path).ToList())];
     }
 
     /// <summary>Reads an assembly's name and version without loading it, or null if the file is not a readable assembly.</summary>
-    private static AssemblyName? ReadIdentity(string path)
+    internal static AssemblyName? ReadIdentity(string path)
     {
         try
         {

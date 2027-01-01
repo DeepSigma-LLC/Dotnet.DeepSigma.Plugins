@@ -2,7 +2,59 @@
 
 # Hot reload
 
-**Hot reload** replaces a plugin with a newly built version while the application runs, which is useful when developing plugins. Windows locks a DLL while it is loaded, so `PluginManagerHotReload` runs each plugin from a temporary copy and leaves the original free to be rebuilt:
+**Hot reload** updates plugins while the application runs, without restarting it. It is useful when developing plugins, and for applications where plugins are added and removed by copying files. Windows locks a DLL while it is loaded, so `PluginManagerHotReload` runs each plugin from a temporary copy and leaves the original free to be rebuilt or deleted.
+
+## Watching a folder
+
+`WatchAsync` loads the plugins in a folder, then keeps them matched to what is in it:
+
+```csharp
+using DeepSigma.Plugins;
+
+string folder = Path.Combine(AppContext.BaseDirectory, "plugins");
+
+await using var manager = new PluginManagerHotReload();
+await using var watcher = await manager.WatchAsync(folder, "*Plugin.dll", change =>
+{
+    foreach (string path in change.LoadedPaths)
+        Console.WriteLine($"Loaded {Path.GetFileName(path)}");
+
+    foreach (string path in change.RemovedPaths)
+        Console.WriteLine($"Removed {Path.GetFileName(path)}");
+
+    foreach (PluginLoadFailure failure in change.Failures)
+        Console.WriteLine($"Could not load {failure.Path}: {failure.Exception.Message}");
+});
+
+Console.WriteLine("Watching. Press Enter to stop.");
+Console.ReadLine();
+
+// Loaded HelloPlugin.dll
+// Watching. Press Enter to stop.
+```
+
+| When you | The application |
+| --- | --- |
+| Add a plugin's folder | Loads the plugin |
+| Rebuild a plugin, or change any file in its folder | Reloads it |
+| Delete a plugin's DLL or folder, or move it away | Removes it |
+| Add a newer version in another folder | Switches to it, and back to the older one if the newer is deleted |
+| Add a version that cannot be loaded | Reports the failure, and keeps the version that works |
+
+Changes are picked up about half a second after the last file is written, so that a build or a copy counts as one change. Give each plugin its own folder inside the watched one: a DLL placed directly in the watched folder is reloaded when anything in there changes.
+
+The newest version takes over only in a watched folder. Everywhere else, [an active plugin is never replaced](../README.md#which-dlls-are-loaded) by one from another path.
+
+### Plugins can disappear while you use them
+
+A watched plugin can be replaced or removed at any moment, including while it is running. It is then disposed, even if it has not finished.
+
+- **In the application**, call `GetPlugins<T>()` each time you need a plugin. If you keep one, you go on using an old copy that has been disposed, and it cannot leave memory.
+- **In a plugin** that does long work, expect to be disposed partway through, and stop cleanly.
+
+## Reloading when you choose
+
+To decide for yourself when to reload, leave out the watcher and call `ReloadPluginAsync`. This example also uses dependency injection, which works with `WatchAsync` too:
 
 ```csharp
 using DeepSigma.Plugins;
@@ -23,7 +75,7 @@ await manager.LoadAllAsync(folder, "*Plugin.dll");
 await manager.ReloadPluginAsync(path);
 ```
 
-Your application decides when to reload. The [demo](../DeepSigma.Plugins.Demo/Program.cs) has an example that watches the folder and reloads after each build. To use your own contracts, list them here too: `AddPluginManagerHotReload(new PluginLoadOptions { SharedContracts = [typeof(IExporter)] })`.
+If the plugin's file no longer exists, `ReloadPluginAsync` removes the plugin. To use your own contracts, pass `new PluginLoadOptions { SharedContracts = [typeof(IExporter)] }` to `AddPluginManagerHotReload`, or to the constructor as `new PluginManagerHotReload(options: ...)`.
 
 ## Using hot reload only in development
 
@@ -57,7 +109,7 @@ Console.WriteLine(manager.GetPlugins<IExporter>().Count);
 
 ## What happens during a reload
 
-The new version is loaded before the old one is removed. If it cannot be loaded, `ReloadPluginAsync` throws and the old version stays active. This has some consequences:
+The new version is loaded before the old one is removed. If it cannot be loaded, the old version stays active, and the failure is thrown by `ReloadPluginAsync` or reported by the watcher. This has some consequences:
 
 - **Both versions exist for a moment.** A plugin that takes something exclusive in its constructor, such as a network port, will fail to reload because the old version still has it. Take it when the plugin runs instead.
 - **Files written next to the plugin's DLL are lost**, because they go into the temporary copy.
