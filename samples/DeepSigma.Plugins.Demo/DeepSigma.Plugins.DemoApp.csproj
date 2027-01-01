@@ -14,13 +14,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\DeepSigma.Plugins\DeepSigma.Plugins.csproj" />
+    <ProjectReference Include="..\..\src\DeepSigma.Plugins\DeepSigma.Plugins.csproj" />
     <ProjectReference Include="..\DeepSigma.Plugins.DemoContracts\DeepSigma.Plugins.DemoContracts.csproj" />
   </ItemGroup>
 
   <!-- The plugins are built with the demo but not referenced by it: it only finds them in its plugins folder. -->
   <ItemGroup>
-    <DemoPlugin Include="DeepSigma.Plugins.DemoPlugin" Folder="SamplePlugin" />
     <DemoPlugin Include="DeepSigma.Plugins.DemoCsvPlugin" Folder="CsvPlugin" />
     <DemoPlugin Include="DeepSigma.Plugins.DemoJsonPlugin" Folder="JsonPlugin" />
     <ProjectReference Include="@(DemoPlugin->'..\%(Identity)\%(Identity).csproj')" ReferenceOutputAssembly="false" />

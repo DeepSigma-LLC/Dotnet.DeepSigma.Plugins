@@ -46,7 +46,7 @@ The demo is a small application that exports a report. It knows nothing about CS
 ```powershell
 git clone https://github.com/DeepSigma-LLC/Dotnet.DeepSigma.Plugins.git
 cd Dotnet.DeepSigma.Plugins
-dotnet run --project DeepSigma.Plugins.Demo -- export
+dotnet run --project samples/DeepSigma.Plugins.Demo -- export
 ```
 
 ```
@@ -60,14 +60,13 @@ Paper,8.99
 
 | Command | Shows | Code |
 | --- | --- | --- |
-| `export` | Plugins used through the application's own interface | [ExportDemo.cs](DeepSigma.Plugins.Demo/ExportDemo.cs) |
-| `run` | Plugins that do a job of their own | [RunDemo.cs](DeepSigma.Plugins.Demo/RunDemo.cs) |
-| `di` | Dependency injection, in the application and in a plugin | [DependencyInjectionDemo.cs](DeepSigma.Plugins.Demo/DependencyInjectionDemo.cs) |
-| `watch` | Plugins added, updated and removed while the demo runs | [WatchDemo.cs](DeepSigma.Plugins.Demo/WatchDemo.cs) |
+| `export` | Plugins used through the application's own interface | [ExportDemo.cs](samples/DeepSigma.Plugins.Demo/ExportDemo.cs) |
+| `di` | Dependency injection, in the application and in a plugin | [DependencyInjectionDemo.cs](samples/DeepSigma.Plugins.Demo/DependencyInjectionDemo.cs) |
+| `watch` | Plugins added, updated and removed while the demo runs | [WatchDemo.cs](samples/DeepSigma.Plugins.Demo/WatchDemo.cs) |
 
 ## Your first plugin
 
-The packages are not on NuGet yet, so these steps create a plugin and an application inside your clone of this repository, next to the library's own projects.
+The packages are not on NuGet yet, so these steps create a plugin and an application inside your clone of this repository.
 
 ### 1. Create the projects
 
@@ -75,9 +74,9 @@ Run this in the repository folder:
 
 ```powershell
 dotnet new classlib -n HelloPlugin
-dotnet add HelloPlugin reference DeepSigma.Plugins.Abstractions
+dotnet add HelloPlugin reference src/DeepSigma.Plugins.Abstractions
 dotnet new console -n MyApp
-dotnet add MyApp reference DeepSigma.Plugins
+dotnet add MyApp reference src/DeepSigma.Plugins
 ```
 
 A plugin only needs the small `DeepSigma.Plugins.Abstractions` project. The application needs `DeepSigma.Plugins`. The application does **not** reference the plugin: it will find it in a folder.
@@ -139,7 +138,7 @@ To have every build of the plugin copied there, replace `HelloPlugin/HelloPlugin
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\DeepSigma.Plugins.Abstractions\DeepSigma.Plugins.Abstractions.csproj" />
+    <ProjectReference Include="..\src\DeepSigma.Plugins.Abstractions\DeepSigma.Plugins.Abstractions.csproj" />
   </ItemGroup>
 
   <Target Name="CopyToApp" AfterTargets="Build">
@@ -405,12 +404,12 @@ Start with the `Failures` in the result of `LoadAllAsync`, which say why a DLL c
 
 ## Working on this repository
 
-| Project | Purpose |
+| Folder | Contains |
 | --- | --- |
-| [DeepSigma.Plugins.Abstractions](DeepSigma.Plugins.Abstractions) | What plugins reference: `IPlugin`, `IExecutablePlugin` and `Plugin` |
-| [DeepSigma.Plugins](DeepSigma.Plugins) | What applications reference: the managers and the DI extensions |
-| [DeepSigma.Plugins.Demo](DeepSigma.Plugins.Demo) | The [demo](#try-the-demo), with its contract in `DemoContracts` and its plugins in `DemoCsvPlugin`, `DemoJsonPlugin` and `DemoPlugin` |
-| [DeepSigma.Plugins.Test](DeepSigma.Plugins.Test) | The tests, which also use the `TestPlugin` and `TestContracts` projects |
+| [src](src) | The library: `DeepSigma.Plugins` for applications, and `DeepSigma.Plugins.Abstractions` for plugins |
+| [samples](samples) | The [demo](#try-the-demo), its contract and its two plugins |
+| [tests](tests) | The tests, with a plugin and a contract of their own |
+| [docs](docs) | The guides that this page links to |
 
 To run the tests, from the repository folder:
 

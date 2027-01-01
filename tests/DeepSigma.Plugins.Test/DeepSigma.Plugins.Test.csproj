@@ -20,19 +20,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\DeepSigma.Plugins\DeepSigma.Plugins.csproj" />
+    <ProjectReference Include="..\..\src\DeepSigma.Plugins\DeepSigma.Plugins.csproj" />
     <ProjectReference Include="..\DeepSigma.Plugins.TestContracts\DeepSigma.Plugins.TestContracts.csproj" />
-    <!-- Built first but not referenced: the tests must load them from disk like real plugins. -->
-    <ProjectReference Include="..\DeepSigma.Plugins.DemoPlugin\DeepSigma.Plugins.DemoPlugin.csproj" ReferenceOutputAssembly="false" />
+    <!-- Built first but not referenced: the tests must load it from disk like a real plugin. -->
     <ProjectReference Include="..\DeepSigma.Plugins.TestPlugin\DeepSigma.Plugins.TestPlugin.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <Target Name="CopyPluginsToOutput" AfterTargets="Build">
     <ItemGroup>
-      <DemoPluginFiles Include="$(MSBuildThisFileDirectory)..\DeepSigma.Plugins.DemoPlugin\bin\$(Configuration)\$(TargetFramework)\*.*" />
       <TestPluginFiles Include="$(MSBuildThisFileDirectory)..\DeepSigma.Plugins.TestPlugin\bin\$(Configuration)\$(TargetFramework)\*.*" />
     </ItemGroup>
-    <Copy SourceFiles="@(DemoPluginFiles)" DestinationFolder="$(OutDir)TestPlugins\DemoPlugin" SkipUnchangedFiles="true" />
     <Copy SourceFiles="@(TestPluginFiles)" DestinationFolder="$(OutDir)TestPlugins\TestPlugin" SkipUnchangedFiles="true" />
   </Target>
 

@@ -1,25 +1,24 @@
 <Solution>
-  <Folder Name="/demo/">
-    <Project Path="DeepSigma.Plugins.Demo/DeepSigma.Plugins.DemoApp.csproj" />
-    <Project Path="DeepSigma.Plugins.DemoContracts/DeepSigma.Plugins.DemoContracts.csproj" />
-    <Project Path="DeepSigma.Plugins.DemoCsvPlugin/DeepSigma.Plugins.DemoCsvPlugin.csproj" />
-    <Project Path="DeepSigma.Plugins.DemoJsonPlugin/DeepSigma.Plugins.DemoJsonPlugin.csproj" />
-    <Project Path="DeepSigma.Plugins.DemoPlugin/DeepSigma.Plugins.DemoPlugin.csproj" />
-  </Folder>
   <Folder Name="/docs/">
-    <File Path="DeepSigma.Plugins/Plugin-Paths.md" />
+    <File Path="README.md" />
     <File Path="docs/01-Writing-a-Plugin.md" />
     <File Path="docs/02-Unloading-Plugins.md" />
     <File Path="docs/03-Hot-Reload.md" />
-    <File Path="README.md" />
+    <File Path="src/DeepSigma.Plugins/Plugin-Paths.md" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/DeepSigma.Plugins.Demo/DeepSigma.Plugins.DemoApp.csproj" />
+    <Project Path="samples/DeepSigma.Plugins.DemoContracts/DeepSigma.Plugins.DemoContracts.csproj" />
+    <Project Path="samples/DeepSigma.Plugins.DemoCsvPlugin/DeepSigma.Plugins.DemoCsvPlugin.csproj" />
+    <Project Path="samples/DeepSigma.Plugins.DemoJsonPlugin/DeepSigma.Plugins.DemoJsonPlugin.csproj" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="DeepSigma.Plugins.Abstractions/DeepSigma.Plugins.Abstractions.csproj" />
-    <Project Path="DeepSigma.Plugins/DeepSigma.Plugins.csproj" />
+    <Project Path="src/DeepSigma.Plugins.Abstractions/DeepSigma.Plugins.Abstractions.csproj" />
+    <Project Path="src/DeepSigma.Plugins/DeepSigma.Plugins.csproj" />
   </Folder>
-  <Folder Name="/test/">
-    <Project Path="DeepSigma.Plugins.Test/DeepSigma.Plugins.Test.csproj" />
-    <Project Path="DeepSigma.Plugins.TestContracts/DeepSigma.Plugins.TestContracts.csproj" />
-    <Project Path="DeepSigma.Plugins.TestPlugin/DeepSigma.Plugins.TestPlugin.csproj" />
+  <Folder Name="/tests/">
+    <Project Path="tests/DeepSigma.Plugins.Test/DeepSigma.Plugins.Test.csproj" />
+    <Project Path="tests/DeepSigma.Plugins.TestContracts/DeepSigma.Plugins.TestContracts.csproj" />
+    <Project Path="tests/DeepSigma.Plugins.TestPlugin/DeepSigma.Plugins.TestPlugin.csproj" />
   </Folder>
 </Solution>

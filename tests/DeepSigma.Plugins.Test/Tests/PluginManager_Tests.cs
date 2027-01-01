@@ -17,60 +17,60 @@ public sealed class PluginManager_Tests : IDisposable
     [Fact]
     public async Task LoadAllAsync_WithoutServiceProvider_LoadsEveryPluginInAssembly()
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
         var manager = new PluginManager();
 
         await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 
     [Fact]
     public async Task LoadAllAsync_WithServiceProvider_InjectsHostServices()
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
         await using ServiceProvider services = _logs.CreateServices().BuildServiceProvider();
         var manager = new PluginManager(services);
 
         await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
-        Assert.Contains(_logs.Entries, e => e.Category == DemoPluginAssert.LoggerPluginCategory);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
+        Assert.Contains(_logs.Entries, e => e.Category == TestPluginAssert.LoggerPluginCategory);
     }
 
     [Fact]
     public async Task LoadAllAsync_WhenOptionalServiceIsNotRegistered_StillLoadsPlugins()
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
         await using ServiceProvider services = new ServiceCollection().BuildServiceProvider();
         var manager = new PluginManager(services);
 
         await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 
     [Fact]
     public async Task LoadAllAsync_RelativePath_LoadsPlugins()
     {
-        string relativePath = Path.GetRelativePath(Environment.CurrentDirectory, PluginFolder.OriginalDemoPlugin);
+        string relativePath = Path.GetRelativePath(Environment.CurrentDirectory, PluginFolder.OriginalTestPlugin);
         var manager = new PluginManager();
 
         await manager.LoadAllAsync([relativePath], ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 
     [Fact]
     public async Task LoadAllAsync_SamePluginInTwoFolders_KeepsFirstByPath()
     {
-        string second = _folder.AddDemoPlugin("B");
-        string first = _folder.AddDemoPlugin("A");
+        string second = _folder.AddTestPlugin("B");
+        string first = _folder.AddTestPlugin("A");
         var manager = new PluginManager();
 
         PluginLoadResult result = await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
         Assert.Equal([first], result.LoadedPaths);
         Assert.Equal([second], result.DuplicatePaths);
         Assert.Empty(result.Failures);
@@ -93,12 +93,12 @@ public sealed class PluginManager_Tests : IDisposable
     public async Task LoadAllAsync_WithoutLogger_ReturnsFailures()
     {
         string corrupt = _folder.AddCorruptPlugin();
-        string demo = _folder.AddDemoPlugin();
+        string good = _folder.AddTestPlugin();
         var manager = new PluginManager();
 
         PluginLoadResult result = await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
 
-        Assert.Equal([demo], result.LoadedPaths);
+        Assert.Equal([good], result.LoadedPaths);
         PluginLoadFailure failure = Assert.Single(result.Failures);
         Assert.Equal(corrupt, failure.Path);
         Assert.IsType<BadImageFormatException>(failure.Exception);
@@ -110,7 +110,7 @@ public sealed class PluginManager_Tests : IDisposable
     [InlineData(true, true)]
     public async Task LoadAllAsync_PluginsAreUnloadableOnlyWhenChosen(bool? isUnloadable, bool expected)
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         var manager = new PluginManager();
         PluginLoadOptions? options = isUnloadable is null ? null : new PluginLoadOptions { IsUnloadable = isUnloadable.Value };
 
@@ -122,13 +122,13 @@ public sealed class PluginManager_Tests : IDisposable
     [Fact]
     public async Task LoadAllAsync_CalledTwice_DoesNotDuplicatePlugins()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         var manager = new PluginManager();
 
         await manager.LoadAllAsync([path], ct: Ct);
         await manager.LoadAllAsync([path], ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 
     [Fact]
@@ -136,13 +136,13 @@ public sealed class PluginManager_Tests : IDisposable
     {
         string corrupt = _folder.AddCorruptPlugin();
         string empty = _folder.AddAssemblyWithoutPlugins();
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
         await using ServiceProvider services = _logs.CreateServices().BuildServiceProvider();
         var manager = new PluginManager(services);
 
         await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
         List<LogEntry> errors = [.. _logs.Entries.Where(e => e.Level == LogLevel.Error)];
         Assert.Equal(2, errors.Count);
         Assert.Contains(errors, e => e.Message.Contains(corrupt));
@@ -193,7 +193,7 @@ public sealed class PluginManager_Tests : IDisposable
     [Fact]
     public async Task LoadAllAsync_CancelledToken_Throws()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         var manager = new PluginManager();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
@@ -205,14 +205,14 @@ public sealed class PluginManager_Tests : IDisposable
     [Fact]
     public async Task ActivePlugins_ReturnsSnapshot()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         var manager = new PluginManager();
         IReadOnlyList<IPlugin> before = manager.ActivePlugins;
 
         await manager.LoadAllAsync([path], ct: Ct);
 
         Assert.Empty(before);
-        Assert.Equal(2, manager.ActivePlugins.Count);
+        Assert.Equal(3, manager.ActivePlugins.Count);
     }
 
     [Fact]
@@ -220,9 +220,9 @@ public sealed class PluginManager_Tests : IDisposable
     {
         var manager = new PluginManager();
 
-        await manager.LoadAsync(_folder.AddDemoPlugin(), ct: Ct);
+        await manager.LoadAsync(_folder.AddTestPlugin(), ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 
     [Fact]
@@ -230,10 +230,10 @@ public sealed class PluginManager_Tests : IDisposable
     {
         var manager = new PluginManager();
 
-        Assert.True(await manager.LoadAsync(_folder.AddDemoPlugin("A"), ct: Ct));
-        Assert.False(await manager.LoadAsync(_folder.AddDemoPlugin("B"), ct: Ct));
+        Assert.True(await manager.LoadAsync(_folder.AddTestPlugin("A"), ct: Ct));
+        Assert.False(await manager.LoadAsync(_folder.AddTestPlugin("B"), ct: Ct));
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 
     [Fact]
@@ -251,20 +251,20 @@ public sealed class PluginManager_Tests : IDisposable
         await using ServiceProvider services = _logs.CreateServices().BuildServiceProvider();
         var manager = new PluginManager(services);
 
-        await manager.LoadAsync(_folder.AddDemoPlugin(), ct: Ct);
+        await manager.LoadAsync(_folder.AddTestPlugin(), ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
-        Assert.Contains(_logs.Entries, e => e.Category == DemoPluginAssert.LoggerPluginCategory);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
+        Assert.Contains(_logs.Entries, e => e.Category == TestPluginAssert.LoggerPluginCategory);
     }
 
     [Fact]
     public async Task LoadAsync_RelativePath_LoadsPlugins()
     {
-        string relativePath = Path.GetRelativePath(Environment.CurrentDirectory, PluginFolder.OriginalDemoPlugin);
+        string relativePath = Path.GetRelativePath(Environment.CurrentDirectory, PluginFolder.OriginalTestPlugin);
         var manager = new PluginManager();
 
         await manager.LoadAsync(relativePath, ct: Ct);
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 }

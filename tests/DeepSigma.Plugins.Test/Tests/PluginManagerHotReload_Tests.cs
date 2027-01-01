@@ -33,24 +33,24 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     [Fact]
     public async Task LoadAllAsync_LoadsPluginsWithHostServices()
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
 
         await _manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
 
-        DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
-        Assert.Contains(_logs.Entries, e => e.Category == DemoPluginAssert.LoggerPluginCategory);
+        TestPluginAssert.AllLoaded(_manager.ActivePlugins);
+        Assert.Contains(_logs.Entries, e => e.Category == TestPluginAssert.LoggerPluginCategory);
     }
 
     [Fact]
     public async Task LoadAllAsync_WithoutServiceProvider_LoadsAndReloadsPlugins()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await using var manager = new PluginManagerHotReload();
 
         await manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
         Assert.True(await manager.ReloadPluginAsync(path, Ct));
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 
     [Fact]
@@ -64,30 +64,30 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     [Fact]
     public async Task ReloadPluginAsync_ReplacesPluginInstances()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await _manager.ReloadPluginAsync(path, Ct);
         IReadOnlyList<IPlugin> before = _manager.ActivePlugins;
 
         await _manager.ReloadPluginAsync(path, Ct);
 
-        DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(_manager.ActivePlugins);
         Assert.Empty(before.Intersect(_manager.ActivePlugins));
     }
 
     [Fact]
     public async Task ReloadPluginAsync_ConcurrentCalls_LeaveOneCopy()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
 
         await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(() => _manager.ReloadPluginAsync(path, Ct), Ct)));
 
-        DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(_manager.ActivePlugins);
     }
 
     [Fact]
     public async Task ReloadPluginAsync_CancelledToken_Throws()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => _manager.ReloadPluginAsync(path, new CancellationToken(canceled: true)));
@@ -98,12 +98,12 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     [Fact]
     public async Task LoadAllAsync_SamePluginInTwoFolders_KeepsFirstByPath()
     {
-        string second = _folder.AddDemoPlugin("B");
-        string first = _folder.AddDemoPlugin("A");
+        string second = _folder.AddTestPlugin("B");
+        string first = _folder.AddTestPlugin("A");
 
         PluginLoadResult result = await _manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
 
-        DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(_manager.ActivePlugins);
         Assert.Equal([first], result.LoadedPaths);
         Assert.Equal([second], result.DuplicatePaths);
     }
@@ -111,7 +111,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     [Fact]
     public async Task ReloadPluginAsync_WithoutContainer_UnloadsOldVersion()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddGeneratedPlugin("Report", "ReportPlugin", "1.0", "Report");
         await using var manager = new PluginManagerHotReload(
             new LoggerOnlyServiceProvider(_services.GetRequiredService<ILogger<PluginManagerHotReload>>()));
 
@@ -172,7 +172,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     [Fact]
     public async Task ReloadPluginAsync_FileDeleted_UnloadsPlugins()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await _manager.ReloadPluginAsync(path, Ct);
 
         File.Delete(path);
@@ -184,7 +184,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     [Fact]
     public async Task TemporaryCopies_AreDeletedAfterReloadAndDispose()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await _manager.ReloadPluginAsync(path, Ct);
         string first = CopiedFolder();
 
@@ -213,7 +213,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
         string inUse = CreateCopiesFolder();
         using (new FileStream(Path.Combine(inUse, "in-use"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
         {
-            await _manager.ReloadPluginAsync(_folder.AddDemoPlugin(), Ct);
+            await _manager.ReloadPluginAsync(_folder.AddTestPlugin(), Ct);
 
             for (int i = 0; Directory.Exists(abandoned) && i < 100; i++)
                 await Task.Delay(20, Ct);
@@ -244,7 +244,7 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     [Fact]
     public async Task DisposeAsync_UnloadsPluginsAndRejectsFurtherReloads()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await _manager.ReloadPluginAsync(path, Ct);
 
         await _manager.DisposeAsync();
@@ -259,31 +259,31 @@ public sealed class PluginManagerHotReload_Tests : IAsyncLifetime
     {
         _folder.AddCorruptPlugin();
         _folder.AddAssemblyWithoutPlugins();
-        string demo = _folder.AddDemoPlugin("Z");
+        string good = _folder.AddTestPlugin("Z");
 
         PluginLoadResult result = await _manager.LoadAllAsync(_folder.Root, PluginFolder.SearchPattern, Ct);
 
-        DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
-        Assert.Equal([demo], result.LoadedPaths);
+        TestPluginAssert.AllLoaded(_manager.ActivePlugins);
+        Assert.Equal([good], result.LoadedPaths);
         Assert.Equal(2, result.Failures.Count);
     }
 
     [Fact]
     public async Task ReloadPluginAsync_LoadedPluginFile_CanBeOverwritten()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await _manager.ReloadPluginAsync(path, Ct);
 
-        File.Copy(PluginFolder.OriginalDemoPlugin, path, overwrite: true);
+        File.Copy(PluginFolder.OriginalTestPlugin, path, overwrite: true);
         await _manager.ReloadPluginAsync(path, Ct);
 
-        DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(_manager.ActivePlugins);
     }
 
     [Fact]
     public async Task ReloadPluginAsync_WithServiceProvider_UnloadsOldVersion()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
 
         await _manager.ReloadPluginAsync(path, Ct);
         await _manager.ReloadPluginAsync(path, Ct);

@@ -104,7 +104,7 @@ public sealed class PluginContracts_Tests : IAsyncLifetime
     [Fact]
     public async Task GetPlugins_NoPluginImplementsContract_ReturnsNothing()
     {
-        await _manager.LoadAllAsync([_folder.AddDemoPlugin()], ct: Ct);
+        await _manager.LoadAllAsync([_folder.AddGeneratedPlugin("Generated", "ReportPlugin", "1.0", "Report")], ct: Ct);
 
         Assert.Empty(_manager.GetPlugins<IGreeter>());
     }

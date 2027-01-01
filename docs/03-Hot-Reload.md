@@ -41,7 +41,7 @@ Console.ReadLine();
 | Add a newer version in another folder | Switches to it, and back to the older one if the newer is deleted |
 | Add a version that cannot be loaded | Reports the failure, and keeps the version that works |
 
-To see it work, run `dotnet run --project DeepSigma.Plugins.Demo -- watch` from the repository folder, and follow what it suggests. The code is in [WatchDemo.cs](../DeepSigma.Plugins.Demo/WatchDemo.cs).
+To see it work, run `dotnet run --project samples/DeepSigma.Plugins.Demo -- watch` from the repository folder, and follow what it suggests. The code is in [WatchDemo.cs](../samples/DeepSigma.Plugins.Demo/WatchDemo.cs).
 
 Changes are picked up about half a second after the last file is written, so that a build or a copy counts as one change. Give each plugin its own folder inside the watched one: a DLL placed directly in the watched folder is reloaded when anything in there changes.
 

@@ -14,63 +14,63 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
     [Fact]
     public async Task AddPlugins_RegistersEveryPluginWithHostServices()
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
 
         await using ServiceProvider services = _logs.CreateServices()
             .AddPlugins(_folder.Root, PluginFolder.SearchPattern)
             .BuildServiceProvider();
 
-        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
-        Assert.Contains(_logs.Entries, e => e.Category == DemoPluginAssert.LoggerPluginCategory);
+        TestPluginAssert.AllLoaded(services.GetServices<IPlugin>());
+        Assert.Contains(_logs.Entries, e => e.Category == TestPluginAssert.LoggerPluginCategory);
     }
 
     [Fact]
     public async Task AddPlugins_WhenOptionalServiceIsNotRegistered_StillResolvesPlugins()
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
 
         await using ServiceProvider services = new ServiceCollection()
             .AddPlugins(_folder.Root, PluginFolder.SearchPattern)
             .BuildServiceProvider();
 
-        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+        TestPluginAssert.AllLoaded(services.GetServices<IPlugin>());
     }
 
     [Fact]
     public void AddPlugins_ByDefault_RegistersPluginsAsSingletons()
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
 
         IServiceCollection services = new ServiceCollection().AddPlugins(_folder.Root, PluginFolder.SearchPattern);
 
-        Assert.Equal(2, services.Count);
+        Assert.Equal(3, services.Count);
         Assert.All(services, d => Assert.Equal(ServiceLifetime.Singleton, d.Lifetime));
     }
 
     [Fact]
     public async Task AddPlugins_RelativeFolder_RegistersPlugins()
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
 
         await using ServiceProvider services = new ServiceCollection()
             .AddPlugins(Path.GetRelativePath(Environment.CurrentDirectory, _folder.Root), PluginFolder.SearchPattern)
             .BuildServiceProvider();
 
-        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+        TestPluginAssert.AllLoaded(services.GetServices<IPlugin>());
     }
 
     [Fact]
     public async Task AddPlugins_SamePluginInTwoFolders_RegistersOneCopy()
     {
-        _folder.AddDemoPlugin("A");
-        string second = _folder.AddDemoPlugin("B");
+        _folder.AddTestPlugin("A");
+        string second = _folder.AddTestPlugin("B");
 
         await using ServiceProvider services = new ServiceCollection()
             .AddPlugins(_folder.Root, PluginFolder.SearchPattern)
             .AddPlugin(second)
             .BuildServiceProvider();
 
-        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+        TestPluginAssert.AllLoaded(services.GetServices<IPlugin>());
     }
 
     [Fact]
@@ -116,10 +116,10 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
     public async Task AddPlugin_RegistersEveryPluginInAssembly()
     {
         await using ServiceProvider services = new ServiceCollection()
-            .AddPlugin(_folder.AddDemoPlugin())
+            .AddPlugin(_folder.AddTestPlugin())
             .BuildServiceProvider();
 
-        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+        TestPluginAssert.AllLoaded(services.GetServices<IPlugin>());
     }
 
     [Fact]
@@ -134,10 +134,10 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
     public async Task AddPluginRequired_RegistersEveryPluginInAssembly()
     {
         await using ServiceProvider services = new ServiceCollection()
-            .AddPluginRequired(_folder.AddDemoPlugin())
+            .AddPluginRequired(_folder.AddTestPlugin())
             .BuildServiceProvider();
 
-        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+        TestPluginAssert.AllLoaded(services.GetServices<IPlugin>());
     }
 
     [Fact]
@@ -151,10 +151,10 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
     public async Task GetPlugins_IPlugin_ReturnsEveryRegisteredPlugin()
     {
         await using ServiceProvider services = new ServiceCollection()
-            .AddPlugin(_folder.AddDemoPlugin())
+            .AddPlugin(_folder.AddTestPlugin())
             .BuildServiceProvider();
 
-        DemoPluginAssert.BothLoaded(services.GetPlugins<IPlugin>());
+        TestPluginAssert.AllLoaded(services.GetPlugins<IPlugin>());
     }
 
     [Fact]
@@ -163,8 +163,8 @@ public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
         await using ServiceProvider services = new ServiceCollection().AddPluginManagerHotReload().BuildServiceProvider();
         var manager = services.GetRequiredService<PluginManagerHotReload>();
 
-        Assert.True(await manager.ReloadPluginAsync(_folder.AddDemoPlugin(), TestContext.Current.CancellationToken));
+        Assert.True(await manager.ReloadPluginAsync(_folder.AddTestPlugin(), TestContext.Current.CancellationToken));
 
-        DemoPluginAssert.BothLoaded(manager.ActivePlugins);
+        TestPluginAssert.AllLoaded(manager.ActivePlugins);
     }
 }

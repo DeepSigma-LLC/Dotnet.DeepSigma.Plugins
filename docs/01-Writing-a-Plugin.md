@@ -2,7 +2,7 @@
 
 # Writing a plugin
 
-This page is for plugin authors. It assumes you have built [your first plugin](../README.md#your-first-plugin), and uses the two exporters from the [demo](../README.md#try-the-demo) as examples: [CsvExporter.cs](../DeepSigma.Plugins.DemoCsvPlugin/CsvExporter.cs) and [JsonExporter.cs](../DeepSigma.Plugins.DemoJsonPlugin/JsonExporter.cs).
+This page is for plugin authors. It assumes you have built [your first plugin](../README.md#your-first-plugin), and uses the two exporters from the [demo](../README.md#try-the-demo) as examples: [CsvExporter.cs](../samples/DeepSigma.Plugins.DemoCsvPlugin/CsvExporter.cs) and [JsonExporter.cs](../samples/DeepSigma.Plugins.DemoJsonPlugin/JsonExporter.cs).
 
 - [The parts of a plugin](#the-parts-of-a-plugin)
 - [Constructors and services](#constructors-and-services)
@@ -46,7 +46,7 @@ public class CsvExporter : Plugin, IReportExporter
 | Part | Why |
 | --- | --- |
 | `Plugin` | How the plugin is found and identified. A class that only implements `IReportExporter` is not loaded |
-| `IReportExporter` | What the application uses the plugin for. Implement [`IExecutablePlugin`](../DeepSigma.Plugins.Abstractions/IExecutablePlugin.cs) instead if it should run the plugin, or both |
+| `IReportExporter` | What the application uses the plugin for. Implement [`IExecutablePlugin`](../src/DeepSigma.Plugins.Abstractions/IExecutablePlugin.cs) instead if it should run the plugin, or both |
 | `Id` | Identifies the plugin for good, even if its name changes. Generate one with `[guid]::NewGuid()` in PowerShell, and keep it. A plugin without an `Id` and a `Name` is not loaded; `Description` and `Author` are optional |
 
 The project references the abstractions and the DLL that contains the application's contract. One DLL can contain several plugins: every public or internal class that implements `IPlugin` is used.

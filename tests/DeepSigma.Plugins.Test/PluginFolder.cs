@@ -1,12 +1,11 @@
 namespace DeepSigma.Plugins.Test;
 
 /// <summary>
-/// A temporary plugins root for one test, filled with copies of the demo plugin or deliberately bad files.
+/// A temporary plugins root for one test, filled with copies of the test plugin or deliberately bad files.
 /// </summary>
 internal sealed class PluginFolder : IDisposable
 {
     internal const string SearchPattern = "*Plugin.dll";
-    private const string DemoPluginFile = "DeepSigma.Plugins.DemoPlugin.dll";
     private const string TestPluginFile = "DeepSigma.Plugins.TestPlugin.dll";
     private static readonly string PluginSources = Path.Combine(AppContext.BaseDirectory, "TestPlugins");
 
@@ -22,16 +21,10 @@ internal sealed class PluginFolder : IDisposable
 
     internal string Root { get; } = Directory.CreateDirectory(Path.Combine(AllRoots, Guid.NewGuid().ToString("N"))).FullName;
 
-    /// <summary>The demo plugin as built, for restoring or overwriting a copy.</summary>
-    internal static string OriginalDemoPlugin { get; } = Path.Combine(PluginSources, "DemoPlugin", DemoPluginFile);
-
     /// <summary>The test plugin as built, for overwriting a copy.</summary>
     internal static string OriginalTestPlugin { get; } = Path.Combine(PluginSources, "TestPlugin", TestPluginFile);
 
-    /// <summary>Copies the demo plugin and its dependencies into a subfolder and returns the plugin's path.</summary>
-    internal string AddDemoPlugin(string folder = "Demo") => AddPlugin(OriginalDemoPlugin, folder);
-
-    /// <summary>Copies the test plugin, which needs the services registered by its tests, and returns its path.</summary>
+    /// <summary>Copies the test plugin and its dependencies into a subfolder and returns the plugin's path.</summary>
     internal string AddTestPlugin(string folder = "Test") => AddPlugin(OriginalTestPlugin, folder);
 
     /// <summary>Generates a plugin assembly with the given name, version and plugin classes, and returns its path.</summary>

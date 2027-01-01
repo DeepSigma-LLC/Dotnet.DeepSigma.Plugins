@@ -21,7 +21,7 @@ public sealed class PluginLifetime_Tests : IDisposable
     [InlineData(ServiceLifetime.Transient, false, false)]
     public async Task AddPlugins_SharesCopiesAccordingToLifetime(ServiceLifetime? lifetime, bool sameWithinScope, bool sameAcrossScopes)
     {
-        _folder.AddDemoPlugin();
+        _folder.AddTestPlugin();
         PluginRegistrationOptions? options = lifetime is null ? null : new PluginRegistrationOptions { Lifetime = lifetime.Value };
         await using ServiceProvider services = new ServiceCollection()
             .AddPlugins(_folder.Root, PluginFolder.SearchPattern, options)

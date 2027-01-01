@@ -20,7 +20,7 @@ internal static class WatchDemo
 
             While this is running, try:
               - Delete the CsvPlugin folder in there, then put it back by building the demo in another terminal:
-                  dotnet build DeepSigma.Plugins.Demo
+                  dotnet build samples/DeepSigma.Plugins.Demo
               - Change what CsvExporter.cs returns, then build the demo again
 
             Press Enter to stop.

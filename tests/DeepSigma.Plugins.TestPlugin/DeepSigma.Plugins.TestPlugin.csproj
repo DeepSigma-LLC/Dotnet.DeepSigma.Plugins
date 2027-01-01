@@ -7,7 +7,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\DeepSigma.Plugins.Abstractions\DeepSigma.Plugins.Abstractions.csproj" />
+    <ProjectReference Include="..\..\src\DeepSigma.Plugins.Abstractions\DeepSigma.Plugins.Abstractions.csproj" />
     <!-- Copied to the output on purpose: a plugin that ships its own copy of a contract must still work. -->
     <ProjectReference Include="..\DeepSigma.Plugins.TestContracts\DeepSigma.Plugins.TestContracts.csproj" />
   </ItemGroup>

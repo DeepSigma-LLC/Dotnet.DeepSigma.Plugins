@@ -60,7 +60,7 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
     [Fact]
     public async Task UnloadAsync_WithoutServiceProvider_Unloads()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await using var manager = new PluginManager();
         await manager.LoadAllAsync([path], Unloadable, Ct);
 
@@ -72,12 +72,12 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
     [Fact]
     public async Task UnloadAsync_ThenLoad_LoadsAgain()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
 
         for (int i = 0; i < 3; i++)
         {
             Assert.True(await _manager.LoadAsync(path, Unloadable, Ct));
-            AssertDemoPluginsLoaded();
+            AssertPluginsLoaded();
             Assert.Equal(PluginUnloadStatus.Unloaded, (await _manager.UnloadAsync(path)).Status);
         }
     }
@@ -85,13 +85,13 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
     [Fact]
     public async Task UnloadAsync_ByDefault_LeavesPluginsActive()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await _manager.LoadAllAsync([path], ct: Ct);
 
         PluginUnloadResult result = await _manager.UnloadAsync(path);
 
         Assert.Equal(PluginUnloadStatus.NotUnloadable, result.Status);
-        AssertDemoPluginsLoaded();
+        AssertPluginsLoaded();
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
     [Fact]
     public async Task UnloadAsync_ApplicationHoldsPlugin_ReportsStillReferenced()
     {
-        string path = _folder.AddDemoPlugin();
+        string path = _folder.AddTestPlugin();
         await _manager.LoadAllAsync([path], Unloadable, Ct);
         IPlugin held = _manager.ActivePlugins[0];
 
@@ -189,5 +189,5 @@ public sealed class PluginManagerUnload_Tests : IAsyncLifetime
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private void AssertDemoPluginsLoaded() => DemoPluginAssert.BothLoaded(_manager.ActivePlugins);
+    private void AssertPluginsLoaded() => TestPluginAssert.AllLoaded(_manager.ActivePlugins);
 }
