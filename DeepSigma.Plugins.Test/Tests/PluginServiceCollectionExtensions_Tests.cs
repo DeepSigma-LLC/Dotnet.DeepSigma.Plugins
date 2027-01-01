@@ -1,0 +1,105 @@
+using DeepSigma.Plugins.Abstraction;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace DeepSigma.Plugins.Test.Tests;
+
+public sealed class PluginServiceCollectionExtensions_Tests : IDisposable
+{
+    private readonly PluginFolder _folder = new();
+    private readonly RecordingLoggerProvider _logs = new();
+
+    public void Dispose() => _folder.Dispose();
+
+    [Fact]
+    public async Task AddPlugins_RegistersEveryPluginWithHostServices()
+    {
+        _folder.AddDemoPlugin();
+
+        await using ServiceProvider services = _logs.CreateServices()
+            .AddPlugins(_folder.Root, PluginFolder.SearchPattern)
+            .BuildServiceProvider();
+
+        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+        Assert.Contains(_logs.Entries, e => e.Category == DemoPluginAssert.LoggerPluginCategory);
+    }
+
+    [Fact]
+    public async Task AddPlugins_WhenOptionalServiceIsNotRegistered_StillResolvesPlugins()
+    {
+        _folder.AddDemoPlugin();
+
+        await using ServiceProvider services = new ServiceCollection()
+            .AddPlugins(_folder.Root, PluginFolder.SearchPattern)
+            .BuildServiceProvider();
+
+        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+    }
+
+    [Fact]
+    public void AddPlugins_RegistersPluginsAsTransient()
+    {
+        _folder.AddDemoPlugin();
+
+        IServiceCollection services = new ServiceCollection().AddPlugins(_folder.Root, PluginFolder.SearchPattern);
+
+        Assert.Equal(2, services.Count);
+        Assert.All(services, d => Assert.Equal(ServiceLifetime.Transient, d.Lifetime));
+    }
+
+    [Fact]
+    public void AddPlugins_MissingFolder_RegistersNothing()
+    {
+        IServiceCollection services = new ServiceCollection()
+            .AddPlugins(Path.Combine(_folder.Root, "Missing"), PluginFolder.SearchPattern);
+
+        Assert.Empty(services);
+    }
+
+    [Fact]
+    public async Task AddPlugin_RegistersEveryPluginInAssembly()
+    {
+        await using ServiceProvider services = new ServiceCollection()
+            .AddPlugin(_folder.AddDemoPlugin())
+            .BuildServiceProvider();
+
+        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+    }
+
+    [Fact]
+    public void AddPlugin_MissingFile_RegistersNothing()
+    {
+        IServiceCollection services = new ServiceCollection().AddPlugin(Path.Combine(_folder.Root, "Missing.dll"));
+
+        Assert.Empty(services);
+    }
+
+    [Fact]
+    public async Task AddPluginRequired_RegistersEveryPluginInAssembly()
+    {
+        await using ServiceProvider services = new ServiceCollection()
+            .AddPluginRequired(_folder.AddDemoPlugin())
+            .BuildServiceProvider();
+
+        DemoPluginAssert.BothLoaded(services.GetServices<IPlugin>());
+    }
+
+    [Fact]
+    public void AddPluginRequired_MissingFile_Throws()
+    {
+        Assert.Throws<FileNotFoundException>(
+            () => new ServiceCollection().AddPluginRequired(Path.Combine(_folder.Root, "Missing.dll")));
+    }
+
+    [Fact]
+    public async Task PluginAccess_FindsRegisteredPlugins()
+    {
+        await using ServiceProvider services = new ServiceCollection()
+            .AddPlugin(_folder.AddDemoPlugin())
+            .BuildServiceProvider();
+
+        DemoPluginAssert.BothLoaded(PluginAccess.GetAllPlugins(services));
+        Assert.Equal("Example Plugin", PluginAccess.GetFirstOrDefault(services, p => p.Name == "Example Plugin")?.Name);
+        Assert.Null(PluginAccess.GetFirstOrDefault(services, p => p.Name == "Unknown"));
+    }
+}

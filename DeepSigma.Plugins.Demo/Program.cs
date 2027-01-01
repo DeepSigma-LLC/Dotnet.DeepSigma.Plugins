@@ -40,7 +40,7 @@ pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEa
 /// Hot reload example (uncomment to use)
 //////////////////////////////
 
-//ServiceProvider services = new ServiceCollection()
+//await using ServiceProvider services = new ServiceCollection()
 //    .AddLogging(builder => builder.AddConsole())
 //    .AddSingleton<PluginManagerHotReload>()
 //    .BuildServiceProvider();
@@ -49,7 +49,7 @@ pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEa
 //var manager = services.GetRequiredService<PluginManagerHotReload>();
 
 //// 1. Initial load of all plugins
-//manager.LoadAll(pluginsRoot);
+//await manager.LoadAllAsync(pluginsRoot, "*Plugin.dll");
 
 //foreach (IPlugin plugin in manager.ActivePlugins)
 //{
@@ -67,7 +67,7 @@ pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEa
 //watcher.Changed += async (_, e) =>
 //{
 //    await Task.Delay(500); // Wait for build output to finish writing
-//    manager.ReloadPlugin(e.FullPath);
+//    await manager.ReloadPluginAsync(e.FullPath);
 
 //    foreach (IPlugin plugin in manager.ActivePlugins)
 //    {
@@ -77,7 +77,6 @@ pluginManager.ActivePlugins.Where(p => p.Name.Contains("Plugin")).ToList().ForEa
 
 //Console.WriteLine("PluginManager running. Press Enter to exit.");
 //Console.ReadLine();
-//manager.Dispose();
 
 
 Console.WriteLine("Press Enter to exit.");
